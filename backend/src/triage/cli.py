@@ -33,11 +33,18 @@ db_app = typer.Typer(no_args_is_help=True, help="Database utilities.")
 kb_app = typer.Typer(no_args_is_help=True, help="Knowledge base (RAG) indexing.")
 eval_app = typer.Typer(no_args_is_help=True, help="Offline evaluations on the golden set.")
 llm_app = typer.Typer(no_args_is_help=True, help="LLM layer utilities.")
+model_app = typer.Typer(no_args_is_help=True, help="Classic (non-LLM) models.")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
 app.add_typer(eval_app, name="eval")
 app.add_typer(llm_app, name="llm")
+app.add_typer(model_app, name="model")
+
+
+def _baseline_path(data_dir: Path) -> Path:
+    return data_dir / "generated" / "models" / "baseline.joblib"
+
 
 GOLDEN_FR_FILENAME = "golden_fr.jsonl"
 
@@ -282,6 +289,108 @@ def eval_guardrails(
         asyncio.run(_run())
 
     markdown = render_guardrails(pii_report, screening_report, cost=cost)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
+
+
+@model_app.command("train")
+def model_train() -> None:
+    """Train the TF-IDF baseline on the train split and tune the cascade threshold on dev."""
+    import time
+
+    from triage.classification.baseline import BaselineModel
+    from triage.classification.cascade import tune_threshold
+
+    settings = get_settings()
+    train = read_jsonl(settings.data_dir / "generated" / "tickets_train.jsonl", TicketRecord)
+    started = time.perf_counter()
+    model = BaselineModel.train(train)
+    elapsed = time.perf_counter() - started
+
+    dev, _ = _eval_tickets(EvalSplit.DEV, settings.data_dir)
+    predictions = model.predict([t.body for t in dev])
+    threshold, table = tune_threshold(predictions, [t.labels.intent for t in dev])
+    model.cascade_threshold = threshold
+    path = _baseline_path(settings.data_dir)
+    model.save(path)
+
+    typer.echo(f"Trained on {model.trained_on} tickets in {elapsed:.1f}s -> {path}")
+    typer.echo("threshold  coverage  accuracy (dev)")
+    for t, coverage, accuracy in table:
+        typer.echo(f"{t:>9}  {coverage:>8.1%}  {accuracy:>8.1%}")
+    typer.echo(f"Cascade threshold: {threshold}")
+
+
+@eval_app.command("classification")
+def eval_classification(
+    output: Annotated[Path | None, typer.Option(help="Write the Markdown report here.")] = None,
+) -> None:
+    """Baseline vs. LLM vs. cascade on the EN + FR golden sets."""
+    from triage.classification.baseline import BaselineClassifier, BaselineModel
+    from triage.classification.llm_classifier import LlmClassifier
+    from triage.evaluation.classification import (
+        anonymize_all,
+        compose_cascade,
+        compute_metrics,
+        run_classifier,
+    )
+    from triage.evaluation.classification import (
+        render_markdown as render_classification,
+    )
+    from triage.guardrails.pii import PiiAnonymizer
+
+    settings = get_settings()
+    eval_dir = settings.data_dir / "eval"
+    golden = [
+        *read_jsonl(eval_dir / GOLDEN_FILENAME, TicketRecord),
+        *read_jsonl(eval_dir / GOLDEN_FR_FILENAME, TicketRecord),
+    ]
+    model = BaselineModel.load(_baseline_path(settings.data_dir))
+    threshold = model.cascade_threshold or 0.9
+    inputs = anonymize_all(PiiAnonymizer(), golden)
+
+    async def _run() -> str:
+        from triage.classification.cascade import tune_threshold
+
+        baseline = await run_classifier(BaselineClassifier(model), inputs)
+        llm = await run_classifier(
+            LlmClassifier(create_llm_client(settings, InMemoryUsageRecorder())), inputs
+        )
+        cascade = compose_cascade(
+            baseline, llm, threshold=threshold, baseline_languages=model.languages
+        )
+        results = {}
+        for name, preds in (
+            ("baseline (TF-IDF)", baseline),
+            ("llm (fast tier)", llm),
+            ("cascade", cascade),
+        ):
+            results[name] = {"all": compute_metrics(preds)}
+            for lang in Language:
+                subset = [p for p in preds if p.language is lang]
+                if subset:
+                    results[name][lang.value] = compute_metrics(subset)
+        dev, _ = _eval_tickets(EvalSplit.DEV, settings.data_dir)
+        _, table = tune_threshold(
+            model.predict([t.body for t in dev]), [t.labels.intent for t in dev]
+        )
+        errors = [
+            p
+            for p in cascade
+            if p.result.intent != p.true_intent or p.result.urgency != p.true_urgency
+        ]
+        return render_classification(
+            results,
+            threshold=threshold,
+            tuning_table=table,
+            model_info=f"{model.version}, trained on {model.trained_on} tickets "
+            f"({', '.join(sorted(lang.value for lang in model.languages))})",
+            errors=errors,
+        )
+
+    markdown = asyncio.run(_run())
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(markdown, encoding="utf-8")

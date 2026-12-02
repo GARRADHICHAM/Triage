@@ -21,6 +21,7 @@ dependencies = [
     "presidio-analyzer>=2.2",
     "en-core-web-md",
     "fr-core-news-md",
+    "scikit-learn>=1.5",
 ]
 
 [project.scripts]
@@ -84,7 +85,8 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+# Third-party packages without type information.
+module = ["testcontainers.*", "sklearn.*", "joblib.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

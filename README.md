@@ -6,12 +6,13 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 5 of 13 — guardrails. Architecture decisions:
+**Status:** step 6 of 13 — classification and routing. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
 [ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer),
-[ADR 0005](docs/adr/0005-guardrails.md) (guardrails).
+[ADR 0005](docs/adr/0005-guardrails.md) (guardrails),
+[ADR 0006](docs/adr/0006-classification-cascade.md) (classification).
 
 ## Repository layout
 
@@ -38,6 +39,8 @@ make eval-retrieval   # hit@k / MRR of vector, keyword and hybrid search on the 
 make llm-check        # ping each model tier (fast / smart / strong) with your key
 make data-translate   # build the French golden set (translation with Gemini)
 make eval-guardrails  # PII leaks + injection / out-of-scope screening
+make model-train      # train the TF-IDF baseline, tune the cascade threshold
+make eval-classification # baseline vs. LLM vs. cascade (intent, urgency, team, cost)
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -82,6 +85,14 @@ EN/FR: names, e-mails, phones, addresses, cards, IBANs) into reversible tokens s
 then screens the anonymized text for paraphrased injections and out-of-scope requests.
 If screening fails, the ticket goes to a human (fail closed). Results:
 [docs/evaluation/guardrails.md](docs/evaluation/guardrails.md).
+
+## Classification and routing
+
+A local TF-IDF + logistic-regression model classifies the ticket (intent, urgency) when it
+is confident and knows the language; otherwise a fast-tier LLM does. Intent → category →
+team, urgency → priority. On the golden sets the cascade reaches 98.4% intent and 100% team
+accuracy at $0.10 per 1,000 tickets, 3× cheaper than the LLM alone:
+[docs/evaluation/classification.md](docs/evaluation/classification.md).
 
 ## API conventions
 
