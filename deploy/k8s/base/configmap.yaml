@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: triage-config
+data:
+  TRIAGE_ENVIRONMENT: production
+  TRIAGE_LOG_FORMAT: json
+  TRIAGE_LOG_LEVEL: INFO
+  TRIAGE_DB_HOST: postgres
+  TRIAGE_DB_PORT: "5432"
+  TRIAGE_DB_NAME: triage
+  TRIAGE_DB_USER: triage
+# Secrets (TRIAGE_DB_PASSWORD, GEMINI_API_KEY, TRIAGE_API_KEYS, TRIAGE_FRONTEND_API_KEY)
+# come from the `triage-secrets` Secret, created by the overlay (External Secrets on GKE).

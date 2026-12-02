@@ -1,0 +1,70 @@
+name: CI deploy
+
+# Deployment code: Terraform and Kubernetes manifests validated offline, production images
+# built (not pushed) and smoke-tested with the same constraints as in the cluster.
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/ci-deploy.yml"]
+  pull_request:
+    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/ci-deploy.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Terraform + manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.16.5"
+      - run: deploy/scripts/validate.sh
+
+  image:
+    name: Image (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: backend
+            smoke: >-
+              docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --cap-drop ALL
+              triage-backend:ci python -c "import triage.api.app, spacy;
+              spacy.load('en_core_web_md'); spacy.load('fr_core_news_md'); print('ok')"
+          - component: frontend
+            smoke: >-
+              docker run -d --name fe --read-only --tmpfs /tmp --tmpfs /app/.next/cache:uid=1000,gid=1000
+              --cap-drop ALL -p 3000:3000 -e TRIAGE_API_URL=http://127.0.0.1:9 -e TRIAGE_API_KEY=x
+              triage-frontend:ci && sleep 5 && curl -fsS localhost:3000/api/health
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/${{ matrix.component }}.Dockerfile
+          tags: triage-${{ matrix.component }}:ci
+          load: true
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+      - name: Smoke test (read-only, non-root, no capabilities)
+        run: ${{ matrix.smoke }}
+      - name: Vulnerability report (informational)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (pinned by SHA: third-party action with registry access)
+        with:
+          image-ref: triage-${{ matrix.component }}:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          format: table

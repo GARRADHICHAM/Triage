@@ -16,7 +16,8 @@ from triage.db.models import Customer, Order, OrderItem, Product, Refund
 from triage.db.session import create_session_factory
 from triage.logging import get_logger
 
-# Children first for TRUNCATE readability; CASCADE handles the order anyway.
+# Children first. DELETE (not TRUNCATE ... CASCADE): tables outside the back office that
+# reference it (tickets.customer_id, ON DELETE SET NULL) must be kept, not wiped.
 _TABLES: Final = ("refunds", "order_items", "orders", "products", "customers")
 _BATCH: Final = 2000
 
@@ -35,7 +36,8 @@ class SeedReport:
 async def seed_commerce(engine: AsyncEngine, data: CommerceData) -> SeedReport:
     session_factory = create_session_factory(engine)
     async with session_factory.begin() as session:
-        await session.execute(text(f"TRUNCATE {', '.join(_TABLES)} RESTART IDENTITY CASCADE"))
+        for table in _TABLES:
+            await session.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - constant names
         for model, records in (
             (Customer, data.customers),
             (Product, data.products),
@@ -62,3 +64,8 @@ async def seed_commerce(engine: AsyncEngine, data: CommerceData) -> SeedReport:
     )
     logger.info("commerce_seeded", **asdict(report))
     return report
+
+
+async def back_office_is_empty(engine: AsyncEngine) -> bool:
+    async with engine.connect() as conn:
+        return not await conn.scalar(text("SELECT EXISTS (SELECT 1 FROM customers)"))

@@ -1,0 +1,7 @@
+project_id = "my-gcp-project"
+region     = "europe-west1"
+
+# Google accounts allowed to open the review UI (Identity-Aware Proxy).
+iap_members = ["user:you@example.com"]
+# master_authorized_cidrs = ["203.0.113.4/32"]
+# deletion_protection     = false   # throwaway demo environment only

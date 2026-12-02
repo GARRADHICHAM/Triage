@@ -1,0 +1,82 @@
+# Run on every deploy (CI deletes and re-creates it): schema migrations + checkpointer tables.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: triage-migrate
+  labels: { app.kubernetes.io/name: triage-migrate }
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: triage-migrate, app.kubernetes.io/component: backend }
+    spec:
+      serviceAccountName: triage-app
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: triage-backend
+          command: ["sh", "-c", "alembic upgrade head && triage agent setup"]
+          envFrom:
+            - configMapRef: { name: triage-config }
+            - secretRef: { name: triage-secrets }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+---
+# One-off demo bootstrap, applied by `BOOTSTRAP=1 deploy.sh`:
+# synthetic back office (only if empty), knowledge-base index, optional simulated history.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: triage-bootstrap
+  labels: { app.kubernetes.io/name: triage-bootstrap }
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: triage-bootstrap, app.kubernetes.io/component: backend }
+    spec:
+      serviceAccountName: triage-app
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bootstrap
+          image: triage-backend
+          command:
+            - sh
+            - -c
+            - >-
+              triage db seed --if-empty --allow-deployed
+              && triage kb ingest
+              && triage demo simulate --days 30 --per-day 40
+          envFrom:
+            - configMapRef: { name: triage-config }
+            - secretRef: { name: triage-secrets }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 1536Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

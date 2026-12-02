@@ -110,6 +110,9 @@ def seed(
     allow_deployed: Annotated[
         bool, typer.Option(help="Required to seed a staging/production database.")
     ] = False,
+    if_empty: Annotated[
+        bool, typer.Option(help="Do nothing if the back office already has data (bootstrap jobs).")
+    ] = False,
 ) -> None:
     """Replace customers, products, orders and refunds with the synthetic back office."""
     settings = get_settings()
@@ -118,8 +121,13 @@ def seed(
         raise typer.Exit(code=1)
 
     async def _run() -> None:
+        from triage.data.seed import back_office_is_empty
+
         engine = create_db_engine(settings)
         try:
+            if if_empty and not await back_office_is_empty(engine):
+                typer.echo("Back office already seeded: nothing to do.")
+                return
             report = await seed_commerce(engine, generate_commerce(CommerceConfig()))
         finally:
             await engine.dispose()

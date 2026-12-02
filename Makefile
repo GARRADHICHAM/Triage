@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: eval-answers frontend-install frontend-dev frontend-check frontend-e2e api-types test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
+.PHONY: images app-up app-down deploy-check eval-answers frontend-install frontend-dev frontend-check frontend-e2e api-types test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -112,3 +112,15 @@ api-types: ## Export the OpenAPI schema and regenerate the frontend TypeScript t
 eval-answers: ## Agent drafts on golden tickets + LLM judge report (docs/evaluation/answers.md)
 	$(UV) triage eval answers-generate
 	$(UV) triage eval answers-judge --output ../docs/evaluation/answers.md
+
+images: ## Build the production images (backend + frontend) locally
+	docker compose --profile app build bootstrap frontend
+
+app-up: ## Run the whole app from the production images (Postgres, bootstrap, API, worker, UI)
+	docker compose --profile app up -d
+
+app-down: ## Stop the containerised app (Postgres data is kept)
+	docker compose --profile app down
+
+deploy-check: ## Validate Terraform and render + schema-check every Kubernetes manifest
+	deploy/scripts/validate.sh

@@ -1,0 +1,34 @@
+# GKE Autopilot overlay. Rendered by deploy/scripts/deploy.sh, which substitutes the
+# ${...} values from `terraform output` and the image tag (envsubst, explicit list only).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - external-secrets.yaml
+  - ingress.yaml
+images:
+  - name: triage-backend
+    newName: ${REGISTRY}/backend
+    newTag: ${IMAGE_TAG}
+  - name: triage-frontend
+    newName: ${REGISTRY}/frontend
+    newTag: ${IMAGE_TAG}
+patches:
+  - target: { kind: ServiceAccount, name: triage-app }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value: { iam.gke.io/gcp-service-account: "${APP_SERVICE_ACCOUNT}" }
+  - target: { kind: ConfigMap, name: triage-config }
+    patch: |-
+      - op: replace
+        path: /data/TRIAGE_DB_HOST
+        value: "${DB_PRIVATE_IP}"
+  # Container-native load balancing: the LB health-checks the frontend's own endpoint.
+  - target: { kind: Service, name: triage-frontend }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          cloud.google.com/neg: '{"ingress": true}'
+          cloud.google.com/backend-config: '{"default": "triage-frontend"}'

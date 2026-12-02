@@ -1,0 +1,19 @@
+# Build context is the repository root; send only what the Dockerfiles copy.
+**/.git
+**/.venv
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/test-results
+**/playwright-report
+.env
+**/.env
+**/.env.local
+data/raw
+data/generated
+deploy/terraform/.terraform
+docs

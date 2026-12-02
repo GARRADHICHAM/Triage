@@ -6,7 +6,7 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 11 of 13 — answer-quality evaluation. Architecture decisions:
+**Status:** step 12 of 13 — deployment on GCP. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
@@ -17,7 +17,8 @@ human in the loop before anything is sent, and track quality and cost per ticket
 [ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue),
 [ADR 0009](docs/adr/0009-frontend-bff.md) (frontend),
 [ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md) (dashboard, simulation, e2e),
-[ADR 0011](docs/adr/0011-llm-judge-evaluation.md) (LLM judge).
+[ADR 0011](docs/adr/0011-llm-judge-evaluation.md) (LLM judge),
+[ADR 0012](docs/adr/0012-gcp-deployment.md) (GCP deployment).
 
 ## Repository layout
 
@@ -25,7 +26,7 @@ human in the loop before anything is sent, and track quality and cost per ticket
 backend/     Python service (FastAPI API, worker, agent) — uv, ruff, mypy --strict, pytest
 data/        kb/ (policy documents EN/FR), eval/ (golden set); raw/ + generated/ rebuilt by `make data`
 frontend/    Next.js review UI (BFF, typed API client, EN/FR) — see frontend/README.md
-deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP (later step)
+deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP — see deploy/README.md
 docs/        Architecture decision records, evaluation, runbook
 ```
 
@@ -183,6 +184,18 @@ it for the end-to-end tests (`.github/workflows/e2e.yml`).
 
 `make eval-answers` regenerates the drafts and judges them; `.github/workflows/eval.yml`
 runs it weekly as a quality gate (needs the `GEMINI_API_KEY` repository secret).
+
+## Deployment
+
+Production images (`deploy/docker`), Kubernetes manifests (`deploy/k8s`, Kustomize) and
+Terraform for GCP (`deploy/terraform`): GKE Autopilot, Cloud SQL Postgres + pgvector,
+Artifact Registry, Secret Manager + External Secrets, Workload Identity, Identity-Aware
+Proxy in front of the UI. Step-by-step guide and architecture: [deploy/README.md](deploy/README.md).
+
+```bash
+make app-up        # whole app from the production images, locally (Docker Compose)
+make deploy-check  # terraform validate + kubeconform on every rendered manifest
+```
 
 ## API conventions
 

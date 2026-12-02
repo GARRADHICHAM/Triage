@@ -1,0 +1,46 @@
+# Public HTTPS entry: global external Application Load Balancer -> frontend only.
+# The backend API has no public route (ClusterIP + NetworkPolicy).
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: triage
+spec:
+  domains: ["${DOMAIN}"]
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: triage
+spec:
+  redirectToHttps: { enabled: true, responseCodeName: MOVED_PERMANENTLY_DEFAULT }
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: triage-frontend
+spec:
+  healthCheck:
+    type: HTTP
+    requestPath: /api/health
+    port: 3000
+  timeoutSec: 60
+  # Identity-Aware Proxy: only Google identities granted roles/iap.httpsResourceAccessor
+  # (Terraform `iap_members`) reach the review UI. Health checks are not affected.
+  iap:
+    enabled: true
+  connectionDraining: { drainingTimeoutSec: 30 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: triage
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: "${INGRESS_IP_NAME}"
+    networking.gke.io/managed-certificates: triage
+    networking.gke.io/v1beta1.FrontendConfig: triage
+spec:
+  defaultBackend:
+    service:
+      name: triage-frontend
+      port: { number: 80 }

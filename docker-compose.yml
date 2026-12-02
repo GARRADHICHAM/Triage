@@ -19,5 +19,55 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ---- Full application from the production images: `docker compose --profile app up`
+  bootstrap:
+    profiles: [app]
+    image: triage-backend:local
+    build: { context: ., dockerfile: deploy/docker/backend.Dockerfile }
+    env_file: .env
+    environment: &db
+      TRIAGE_DB_HOST: postgres
+      TRIAGE_DB_PORT: "5432"
+    command: ["sh", "-c", "alembic upgrade head && triage agent setup && triage db seed --if-empty --allow-deployed && triage kb ingest"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    profiles: [app]
+    image: triage-backend:local
+    env_file: .env
+    environment: *db
+    ports: ["${TRIAGE_API_PORT:-8000}:8000"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    profiles: [app]
+    image: triage-backend:local
+    env_file: .env
+    environment: *db
+    command: ["triage", "worker", "run", "--concurrency", "2"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  frontend:
+    profiles: [app]
+    image: triage-frontend:local
+    build: { context: ., dockerfile: deploy/docker/frontend.Dockerfile }
+    environment:
+      TRIAGE_API_URL: http://api:8000
+      TRIAGE_API_KEY: ${TRIAGE_FRONTEND_API_KEY:?set TRIAGE_FRONTEND_API_KEY in .env}
+    ports: ["${TRIAGE_FRONTEND_PORT:-3000}:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
 volumes:
   pgdata:

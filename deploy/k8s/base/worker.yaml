@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triage-worker
+  labels: { app.kubernetes.io/name: triage-worker }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: triage-worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: triage-worker, app.kubernetes.io/component: backend }
+    spec:
+      serviceAccountName: triage-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      # SIGTERM: the worker stops claiming and finishes in-flight tickets (agent ~10 s).
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: worker
+          image: triage-backend
+          command: ["triage", "worker", "run", "--concurrency", "2"]
+          envFrom:
+            - configMapRef: { name: triage-config }
+            - secretRef: { name: triage-secrets }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 1536Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 256Mi } }

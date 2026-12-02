@@ -92,3 +92,32 @@ async def test_seeded_orders_are_queryable_with_relations(
     assert status == expected.status.value
     assert total == expected.total_amount == items_total
     assert email == small_commerce.customer_by_id()[expected.customer_id].email
+
+
+async def test_reseeding_keeps_tickets(
+    migrated_engine: AsyncEngine, small_commerce: CommerceData
+) -> None:
+    """Regression: TRUNCATE ... CASCADE used to wipe the tickets table on reseed."""
+    from datetime import UTC, datetime
+
+    from triage.data.seed import back_office_is_empty
+    from triage.domain.taxonomy import Language
+    from triage.domain.tickets import Channel
+    from triage.tickets.repository import TicketRepository
+
+    await seed_commerce(migrated_engine, small_commerce)
+    repo = TicketRepository(create_session_factory(migrated_engine))
+    customer = small_commerce.customers[0]
+    ticket, _ = await repo.create(
+        channel=Channel.EMAIL,
+        language=Language.EN,
+        sender_email=customer.email,
+        body="where is my order",
+        now=datetime(2026, 11, 30, tzinfo=UTC),
+    )
+
+    await seed_commerce(migrated_engine, small_commerce)
+
+    kept = await repo.get(ticket.row.ticket_ref)
+    assert kept.row.body == "where is my order"
+    assert not await back_office_is_empty(migrated_engine)

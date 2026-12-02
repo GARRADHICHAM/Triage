@@ -1,0 +1,35 @@
+# Deny all ingress by default; open only what the architecture needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# The API is internal: only the frontend (BFF) calls it. Never exposed publicly.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-frontend
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: triage-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: triage-frontend }
+      ports: [{ port: 8000 }]
+---
+# The frontend receives traffic from the load balancer (and its health checks).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-from-anywhere
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: triage-frontend }
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ port: 3000 }]
