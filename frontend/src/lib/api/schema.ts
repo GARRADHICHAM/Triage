@@ -515,6 +515,7 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
+                days?: number | null;
             };
             header?: never;
             path?: never;
@@ -545,10 +546,12 @@ export interface operations {
     get_summary_v1_metrics_summary_get: {
         parameters: {
             query?: {
-                /** @description Default: end - 30 days */
+                /** @description Default: end - days */
                 start?: string | null;
                 /** @description Default: now */
                 end?: string | null;
+                /** @description Window if no start */
+                days?: number | null;
             };
             header?: never;
             path?: never;

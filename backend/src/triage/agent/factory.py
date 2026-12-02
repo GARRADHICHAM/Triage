@@ -43,7 +43,9 @@ def build_agent_deps(
         classifier=classifier,
         retriever=HybridRetriever(
             sessions,
-            build_embedder(EmbedderKind.GEMINI, settings),
+            build_embedder(
+                EmbedderKind.HASHING if settings.llm_offline else EmbedderKind.GEMINI, settings
+            ),
             keyword_weight=settings.rag_keyword_weight,
         ),
         orders=SqlOrderLookup(sessions),

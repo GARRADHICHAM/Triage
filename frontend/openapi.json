@@ -1113,6 +1113,24 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
           }
         ],
         "responses": {
@@ -1158,7 +1176,7 @@
         "operationId": "get_summary_v1_metrics_summary_get",
         "parameters": [
           {
-            "description": "Default: end - 30 days",
+            "description": "Default: end - days",
             "in": "query",
             "name": "start",
             "required": false,
@@ -1172,7 +1190,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Default: end - 30 days",
+              "description": "Default: end - days",
               "title": "Start"
             }
           },
@@ -1193,6 +1211,26 @@
               ],
               "description": "Default: now",
               "title": "End"
+            }
+          },
+          {
+            "description": "Window if no start",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Window if no start",
+              "title": "Days"
             }
           }
         ],

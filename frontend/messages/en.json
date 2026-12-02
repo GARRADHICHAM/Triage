@@ -104,5 +104,46 @@
       "out_of_scope": "Out of scope",
       "needs_review": "Not screened"
     }
+  },
+  "Dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Tickets received in the last {days} days.",
+    "loading": "Loading metrics…",
+    "simulated": "Includes simulated history (SIM- tickets) built from measured costs and accuracy; reviewer and customer behaviour is assumed.",
+    "period": "Period",
+    "days": "{days} days",
+    "kpi": {
+      "tickets": "Tickets received",
+      "autoResolution": "Auto-resolution",
+      "autoResolutionHint": "sent exactly as drafted ({count} of {sent})",
+      "responseTime": "First response (median)",
+      "responseTimeHint": "p90 {p90} · draft ready in {draft}",
+      "cost": "Cost per ticket",
+      "costHint": "p90 {p90} · total {total}",
+      "csat": "Customer satisfaction",
+      "csatHint": "{count} ratings, out of 5",
+      "llmShare": "Classified by the LLM",
+      "llmShareHint": "the rest by the local model"
+    },
+    "charts": {
+      "volume": "Tickets per day",
+      "received": "Received",
+      "sent": "Replied",
+      "autoResolution": "Auto-resolution rate per day",
+      "cost": "LLM cost per day",
+      "costTooltip": "Cost",
+      "teams": "Tickets by team",
+      "csat": "Satisfaction ratings",
+      "csatTooltip": "Ratings",
+      "guardrails": "Guardrail decisions",
+      "urgency": "Urgency",
+      "status": "Status",
+      "table": "View data",
+      "day": "Day",
+      "rate": "Rate",
+      "score": "Score",
+      "count": "Count"
+    },
+    "empty": "No tickets in this period."
   }
 }

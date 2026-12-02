@@ -7,6 +7,11 @@
   --muted: #64748b;
   --border: #e2e8f0;
   --accent: #4f46e5;
+  /* charts: validated categorical slots 1-2 (dataviz reference palette, light surface) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --grid: #e2e8f0;
+  --axis: #94a3b8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +22,11 @@
     --muted: #94a3b8;
     --border: #1f2937;
     --accent: #818cf8;
+    /* dark steps of the same hues, validated against #111827 (not an automatic flip) */
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --grid: #1f2937;
+    --axis: #64748b;
   }
 }
 

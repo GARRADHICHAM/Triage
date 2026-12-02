@@ -78,6 +78,7 @@ select = [
 "tests/**" = ["S101", "S105", "S106", "S311"]
 # Seeded PRNGs are intentional here: reproducible synthetic data, not security.
 "src/triage/data/**" = ["S311"]
+"src/triage/demo/**" = ["S311"]
 
 # --------------------------------------------------------------------------- mypy
 [tool.mypy]

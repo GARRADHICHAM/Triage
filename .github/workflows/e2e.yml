@@ -1,0 +1,114 @@
+name: End-to-end
+
+# Builds the whole stack from scratch with the offline LLM (no API key needed), processes
+# real golden tickets with the worker, adds simulated history, then runs Playwright
+# against the production frontend build.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIAGE_ENVIRONMENT: test
+  TRIAGE_DB_HOST: localhost
+  TRIAGE_DB_PORT: "5432"
+  TRIAGE_DB_USER: triage
+  TRIAGE_DB_PASSWORD: triage-ci
+  TRIAGE_DB_NAME: triage
+  TRIAGE_LLM_OFFLINE: "true"
+  TRIAGE_FROZEN_NOW: "2026-11-30T12:00:00Z"
+  TRIAGE_API_KEYS: '{"frontend": "e2e-frontend-key-not-a-secret-000000"}'  # gitleaks:allow (CI-only dummy)
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: triage
+          POSTGRES_PASSWORD: triage-ci
+          POSTGRES_DB: triage
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U triage -d triage"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cache the Bitext dataset
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: bitext-6f81102b0100b97b
+
+      - name: Backend data and models
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run alembic upgrade head
+          uv run triage data download
+          uv run triage data build
+          uv run triage db seed
+          uv run triage kb ingest --embedder hashing
+          uv run triage model train
+          uv run triage agent setup
+
+      - name: Process tickets with the worker (offline LLM) and add simulated history
+        working-directory: backend
+        run: |
+          uv run triage tickets import --split golden --limit 8
+          uv run triage tickets import --split golden-fr --limit 4
+          uv run triage worker run --exit-when-idle
+          uv run triage demo simulate --days 30 --per-day 20
+
+      - name: Start the API
+        working-directory: backend
+        run: |
+          nohup uv run uvicorn triage.api.app:create_app --factory --port 8000 > ../api.log 2>&1 &
+          curl --silent --retry-connrefused --retry 30 --retry-delay 1 http://localhost:8000/health/ready
+
+      - name: Build and start the frontend
+        working-directory: frontend
+        env:
+          TRIAGE_API_URL: http://localhost:8000
+          TRIAGE_API_KEY: e2e-frontend-key-not-a-secret-000000
+        run: |
+          npm ci
+          npm run build
+          nohup npm run start -- -p 3000 > ../next.log 2>&1 &
+          curl --silent --retry-connrefused --retry 30 --retry-delay 1 -o /dev/null http://localhost:3000/en/review
+
+      - name: Playwright
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
+      - name: Upload traces and logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            frontend/test-results
+            api.log
+            next.log

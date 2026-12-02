@@ -45,6 +45,9 @@ export default async function LocaleLayout({
                 <Link href="/review" className="hover:text-accent">
                   {t("nav.queue")}
                 </Link>
+                <Link href="/dashboard" className="hover:text-accent">
+                  {t("nav.dashboard")}
+                </Link>
               </nav>
               <div className="ml-auto">
                 {/* usePathname() is request-time data on dynamic routes */}

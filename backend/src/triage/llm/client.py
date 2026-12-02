@@ -96,6 +96,10 @@ litellm.suppress_debug_info = True  # no "Give Feedback / Get Help" banners in o
 
 
 def create_router(settings: Settings) -> CompletionRouter:
+    if settings.llm_offline:
+        from triage.demo.offline import OfflineRouter
+
+        return OfflineRouter()
     if settings.gemini_api_key is None:
         msg = "GEMINI_API_KEY is not set; add it to .env (see .env.example)"
         raise LlmError(msg)
@@ -156,9 +160,15 @@ class LlmClient:
     def _tracing_kwargs(
         self, tier: ModelTier, purpose: str, ticket_ref: str | None
     ) -> dict[str, Any]:
+        # `metadata` is never sent to the model: LiteLLM hands it to callbacks (Langfuse),
+        # and the offline router uses `purpose` to answer the right pipeline step.
         if self._langfuse is None:
-            return {}
-        metadata: dict[str, Any] = {"generation_name": purpose, "tags": [tier.value, purpose]}
+            return {"metadata": {"purpose": purpose}}
+        metadata: dict[str, Any] = {
+            "purpose": purpose,
+            "generation_name": purpose,
+            "tags": [tier.value, purpose],
+        }
         if ticket_ref:
             metadata["session_id"] = ticket_ref  # groups every call of a ticket in Langfuse
         return {

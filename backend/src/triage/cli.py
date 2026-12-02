@@ -38,6 +38,7 @@ agent_app = typer.Typer(no_args_is_help=True, help="Support agent (LangGraph).")
 worker_app = typer.Typer(no_args_is_help=True, help="Queue worker.")
 tickets_app = typer.Typer(no_args_is_help=True, help="Ticket utilities.")
 api_app = typer.Typer(no_args_is_help=True, help="HTTP API utilities.")
+demo_app = typer.Typer(no_args_is_help=True, help="Demo data (simulated history).")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
@@ -48,6 +49,7 @@ app.add_typer(agent_app, name="agent")
 app.add_typer(worker_app, name="worker")
 app.add_typer(tickets_app, name="tickets")
 app.add_typer(api_app, name="api")
+app.add_typer(demo_app, name="demo")
 
 
 def _baseline_path(data_dir: Path) -> Path:
@@ -652,3 +654,63 @@ def api_openapi(
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(_json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     typer.echo(f"OpenAPI schema written to {output}")
+
+
+@demo_app.command("simulate")
+def demo_simulate(
+    days: Annotated[int, typer.Option(min=1, max=180)] = 30,
+    per_day: Annotated[int, typer.Option(min=1, max=2000)] = 40,
+) -> None:
+    """Replace the simulated history (SIM- tickets) used to populate the dashboard."""
+    from sqlalchemy import select
+
+    from triage.db.models import Customer
+    from triage.demo.simulate import SimulationConfig, generate_history, replace_simulated_history
+
+    settings = get_settings()
+    data_dir = settings.data_dir
+    english = read_jsonl(data_dir / "generated" / "tickets_test.jsonl", TicketRecord)
+    french = read_jsonl(data_dir / "eval" / GOLDEN_FR_FILENAME, TicketRecord)
+
+    async def _run() -> tuple[int, int]:
+        engine = create_db_engine(settings)
+        sessions = create_session_factory(engine)
+        try:
+            async with sessions() as session:
+                customers = {
+                    email.lower(): cid
+                    for cid, email in (
+                        await session.execute(select(Customer.id, Customer.email))
+                    ).all()
+                }
+            tickets, calls = generate_history(
+                english,
+                french,
+                customers,
+                SimulationConfig(now=settings.now(), days=days, tickets_per_day=per_day),
+            )
+            await replace_simulated_history(sessions, tickets, calls)
+        finally:
+            await engine.dispose()
+        return len(tickets), len(calls)
+
+    tickets, calls = asyncio.run(_run())
+    typer.echo(f"Simulated {tickets} tickets and {calls} LLM calls over {days} days (SIM- prefix).")
+
+
+@demo_app.command("clear")
+def demo_clear() -> None:
+    """Delete the simulated history (real tickets are kept)."""
+    from triage.demo.simulate import clear_simulated_history
+
+    settings = get_settings()
+
+    async def _run() -> None:
+        engine = create_db_engine(settings)
+        try:
+            await clear_simulated_history(create_session_factory(engine))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_run())
+    typer.echo("Simulated history deleted.")

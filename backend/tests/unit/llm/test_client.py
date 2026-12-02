@@ -47,7 +47,7 @@ async def test_complete_routes_by_tier_and_records_usage() -> None:
     assert completion.text == "Hi!"
     assert router.calls[0]["model"] == "fast"
     assert "temperature" not in router.calls[0]  # only sent when explicitly requested
-    assert "metadata" not in router.calls[0]  # no tracing configured
+    assert router.calls[0]["metadata"] == {"purpose": "classify"}  # no Langfuse credentials
     usage = recorder.records[0]
     assert (usage.tier, usage.purpose, usage.ticket_ref) == (ModelTier.FAST, "classify", "TCK-1")
     assert (usage.model, usage.input_tokens, usage.output_tokens) == ("gemini-test", 12, 5)
@@ -121,6 +121,7 @@ async def test_langfuse_tracing_kwargs_when_configured() -> None:
 
     call = router.calls[0]
     assert call["metadata"] == {
+        "purpose": "classify",
         "generation_name": "classify",
         "tags": ["fast", "classify"],
         "session_id": "TCK-9",

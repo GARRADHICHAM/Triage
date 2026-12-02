@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     # so full-text only breaks ties by default.
     rag_keyword_weight: float = Field(default=0.0, ge=0.0, le=2.0)
 
+    # Keyless deterministic LLM + hashing embeddings (CI end-to-end tests, demos).
+    # Refused outside local/test environments.
+    llm_offline: bool = False
+
     # Reasoning ("thinking") budget per tier. Measured on gemini-3.8-flash: "low" removes
     # ~270 reasoning tokens per short task with the same answer; the judge keeps the default.
     llm_reasoning_effort: dict[str, str] = Field(default={"smart": "low"})
@@ -158,6 +162,9 @@ class Settings(BaseSettings):
     def _reject_dev_secrets_when_deployed(self) -> Self:
         if self.is_deployed and self.db_password.get_secret_value() == LOCAL_DEFAULT_DB_PASSWORD:
             msg = "TRIAGE_DB_PASSWORD must be set explicitly outside local/test environments"
+            raise ValueError(msg)
+        if self.is_deployed and self.llm_offline:
+            msg = "TRIAGE_LLM_OFFLINE is for local runs and tests only"
             raise ValueError(msg)
         if self.is_deployed and not self.api_keys:
             msg = "TRIAGE_API_KEYS must define at least one client outside local/test"

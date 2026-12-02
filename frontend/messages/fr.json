@@ -104,5 +104,46 @@
       "out_of_scope": "Hors périmètre",
       "needs_review": "Non contrôlé"
     }
+  },
+  "Dashboard": {
+    "title": "Tableau de bord",
+    "subtitle": "Tickets reçus sur les {days} derniers jours.",
+    "loading": "Chargement des indicateurs…",
+    "simulated": "Inclut un historique simulé (tickets SIM-) construit à partir des coûts et de la précision mesurés ; le comportement des relecteurs et des clients est supposé.",
+    "period": "Période",
+    "days": "{days} jours",
+    "kpi": {
+      "tickets": "Tickets reçus",
+      "autoResolution": "Résolution automatique",
+      "autoResolutionHint": "envoyés tels que rédigés ({count} sur {sent})",
+      "responseTime": "Première réponse (médiane)",
+      "responseTimeHint": "p90 {p90} · brouillon prêt en {draft}",
+      "cost": "Coût par ticket",
+      "costHint": "p90 {p90} · total {total}",
+      "csat": "Satisfaction client",
+      "csatHint": "{count} notes, sur 5",
+      "llmShare": "Classés par le LLM",
+      "llmShareHint": "les autres par le modèle local"
+    },
+    "charts": {
+      "volume": "Tickets par jour",
+      "received": "Reçus",
+      "sent": "Répondus",
+      "autoResolution": "Taux de résolution automatique par jour",
+      "cost": "Coût LLM par jour",
+      "costTooltip": "Coût",
+      "teams": "Tickets par équipe",
+      "csat": "Notes de satisfaction",
+      "csatTooltip": "Notes",
+      "guardrails": "Décisions des garde-fous",
+      "urgency": "Urgence",
+      "status": "Statut",
+      "table": "Voir les données",
+      "day": "Jour",
+      "rate": "Taux",
+      "score": "Note",
+      "count": "Nombre"
+    },
+    "empty": "Aucun ticket sur cette période."
   }
 }

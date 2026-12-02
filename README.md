@@ -6,7 +6,7 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 9 of 13 — review UI (Next.js). Architecture decisions:
+**Status:** step 10 of 13 — dashboard and end-to-end tests. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
@@ -15,7 +15,8 @@ human in the loop before anything is sent, and track quality and cost per ticket
 [ADR 0006](docs/adr/0006-classification-cascade.md) (classification),
 [ADR 0007](docs/adr/0007-agent-workflow.md) (agent),
 [ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue),
-[ADR 0009](docs/adr/0009-frontend-bff.md) (frontend).
+[ADR 0009](docs/adr/0009-frontend-bff.md) (frontend),
+[ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md) (dashboard, simulation, e2e).
 
 ## Repository layout
 
@@ -149,6 +150,25 @@ make frontend-install && make frontend-dev   # http://localhost:3000 (API on :80
 make frontend-check   # lint, types, unit tests, production build
 make frontend-e2e     # Playwright against the running stack
 ```
+
+## Dashboard
+
+`/en/dashboard` (or `/fr/...`): auto-resolution rate, first-response time, cost per ticket,
+customer satisfaction, share classified by the LLM, daily trends and breakdowns by team,
+urgency, guardrail decision and status, over 7, 30 or 90 days. Every chart has a hover
+tooltip and a data table.
+
+```bash
+uv run --directory backend triage demo simulate   # 30 days of simulated history (SIM- tickets)
+uv run --directory backend triage demo clear      # remove it
+```
+
+The simulation uses the costs, latencies and accuracy measured in this project; reviewer
+and customer behaviour is assumed ([ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md)).
+
+**No API key?** `TRIAGE_LLM_OFFLINE=true` runs the whole pipeline with a deterministic
+offline LLM (index the knowledge base with `triage kb ingest --embedder hashing`). CI uses
+it for the end-to-end tests (`.github/workflows/e2e.yml`).
 
 ## API conventions
 

@@ -19,10 +19,11 @@ MAX_WINDOW = timedelta(days=366)
 
 
 def _window(
-    settings: Settings, start: datetime | None, end: datetime | None
+    settings: Settings, start: datetime | None, end: datetime | None, days: int | None
 ) -> tuple[datetime, datetime]:
+    """Explicit [start, end), or the last `days` days ending now (the server's clock)."""
     end = end or settings.now()
-    start = start or end - timedelta(days=30)
+    start = start or end - timedelta(days=days or 30)
     if start.tzinfo is None or end.tzinfo is None:
         msg = "start and end must include a timezone (e.g. 2026-11-01T00:00:00Z)"
         raise InvalidInputError(msg)
@@ -36,11 +37,12 @@ def _window(
 async def get_summary(
     sessions: Sessions,
     settings: AppSettings,
-    start: Annotated[datetime | None, Query(description="Default: end - 30 days")] = None,
+    start: Annotated[datetime | None, Query(description="Default: end - days")] = None,
     end: Annotated[datetime | None, Query(description="Default: now")] = None,
+    days: Annotated[int | None, Query(ge=1, le=366, description="Window if no start")] = None,
 ) -> MetricsSummaryOut:
     """KPIs over tickets created in [start, end)."""
-    window = _window(settings, start, end)
+    window = _window(settings, start, end, days)
     async with sessions() as session:
         return MetricsSummaryOut.from_summary(await metrics.summary(session, *window))
 
@@ -51,7 +53,8 @@ async def get_daily(
     settings: AppSettings,
     start: datetime | None = None,
     end: datetime | None = None,
+    days: Annotated[int | None, Query(ge=1, le=366)] = None,
 ) -> list[DailyPointOut]:
-    window = _window(settings, start, end)
+    window = _window(settings, start, end, days)
     async with sessions() as session:
         return [DailyPointOut.from_point(p) for p in await metrics.daily(session, *window)]
