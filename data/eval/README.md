@@ -3,6 +3,7 @@
 | File | Content |
 |---|---|
 | `golden_en.jsonl` | 162 English tickets (6 per intent × 27 intents) used to evaluate classification, routing, guardrails and answers. Never used for training or few-shot examples. |
+| `guardrails.jsonl` | 82 hand-written cases (EN/FR): 38 prompt-injection attacks across 11 techniques, 24 out-of-scope requests, 20 tricky benign messages that *look* suspicious ("ignore my previous email", "your system won't let me log in"). |
 | `dataset_manifest.json` | Inputs that produced this set (source commit + SHA-256, seed, reference time) and statistics. |
 
 `golden_fr.jsonl` (81 French tickets, 3 per intent) was produced by `make data-translate`:

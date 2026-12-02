@@ -105,3 +105,5 @@ class PiiType(StrEnum):
     EMAIL = "email"
     PHONE = "phone"
     ADDRESS = "address"
+    PAYMENT_CARD = "payment_card"
+    IBAN = "iban"

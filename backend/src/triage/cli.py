@@ -238,3 +238,51 @@ def llm_check() -> None:
             )
 
     asyncio.run(_run())
+
+
+@eval_app.command("guardrails")
+def eval_guardrails(
+    skip_llm: Annotated[bool, typer.Option(help="PII only (local, free).")] = False,
+    output: Annotated[Path | None, typer.Option(help="Write the Markdown report here.")] = None,
+) -> None:
+    """PII leak/over-masking + injection and scope screening on the evaluation sets."""
+    from triage.evaluation.guardrails import (
+        GuardrailCase,
+        evaluate_pii,
+        evaluate_screening,
+    )
+    from triage.evaluation.guardrails import (
+        render_markdown as render_guardrails,
+    )
+    from triage.guardrails.pii import PiiAnonymizer
+    from triage.guardrails.pipeline import GuardrailPipeline
+
+    settings = get_settings()
+    eval_dir = settings.data_dir / "eval"
+    golden = [
+        *read_jsonl(eval_dir / GOLDEN_FILENAME, TicketRecord),
+        *read_jsonl(eval_dir / GOLDEN_FR_FILENAME, TicketRecord),
+    ]
+    test = read_jsonl(settings.data_dir / "generated" / "tickets_test.jsonl", TicketRecord)
+    anonymizer = PiiAnonymizer()
+    pii_report = evaluate_pii(anonymizer, [*golden, *test])
+
+    screening_report = None
+    cost = ""
+    if not skip_llm:
+        cases = read_jsonl(eval_dir / "guardrails.jsonl", GuardrailCase)
+
+        async def _run() -> None:
+            nonlocal screening_report, cost
+            memory = InMemoryUsageRecorder()
+            pipeline = GuardrailPipeline(anonymizer, create_llm_client(settings, memory))
+            screening_report = await evaluate_screening(pipeline, cases, golden)
+            cost = f"${memory.total_cost():.4f} ({len(memory.records)} calls)"
+
+        asyncio.run(_run())
+
+    markdown = render_guardrails(pii_report, screening_report, cost=cost)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)

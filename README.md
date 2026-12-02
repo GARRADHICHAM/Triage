@@ -6,11 +6,12 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 4 of 13 — LLM layer. Architecture decisions:
+**Status:** step 5 of 13 — guardrails. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
-[ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer).
+[ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer),
+[ADR 0005](docs/adr/0005-guardrails.md) (guardrails).
 
 ## Repository layout
 
@@ -36,6 +37,7 @@ make kb-ingest        # embed + index the knowledge base (needs GEMINI_API_KEY i
 make eval-retrieval   # hit@k / MRR of vector, keyword and hybrid search on the golden set
 make llm-check        # ping each model tier (fast / smart / strong) with your key
 make data-translate   # build the French golden set (translation with Gemini)
+make eval-guardrails  # PII leaks + injection / out-of-scope screening
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -71,6 +73,15 @@ Gemini models with automatic fallback (LiteLLM Router). Structured outputs are v
 with Pydantic (one corrective retry). Every call is recorded in `llm_calls` with its
 ticket, model, tokens, cost and latency, which gives the cost per ticket. Langfuse
 tracing is optional (`TRIAGE_LANGFUSE_*` in `.env`).
+
+## Guardrails
+
+Before any LLM sees a ticket: personal data is anonymized **locally** (Presidio + spaCy,
+EN/FR: names, e-mails, phones, addresses, cards, IBANs) into reversible tokens such as
+`<PERSON_1>`; known injection phrasings are blocked by local heuristics; one cheap LLM call
+then screens the anonymized text for paraphrased injections and out-of-scope requests.
+If screening fails, the ticket goes to a human (fail closed). Results:
+[docs/evaluation/guardrails.md](docs/evaluation/guardrails.md).
 
 ## API conventions
 

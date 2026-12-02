@@ -18,6 +18,9 @@ dependencies = [
     "litellm>=1.60",
     "pgvector>=0.3.6",
     "langfuse>=4.7,<5",
+    "presidio-analyzer>=2.2",
+    "en-core-web-md",
+    "fr-core-news-md",
 ]
 
 [project.scripts]
@@ -112,3 +115,7 @@ show_missing = true
 skip_covered = true
 fail_under = 85
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@abstractmethod"]
+
+[tool.uv.sources]
+en-core-web-md = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl" }
+fr-core-news-md = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_md-3.8.0/fr_core_news_md-3.8.0-py3-none-any.whl" }

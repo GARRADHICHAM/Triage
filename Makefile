@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate run lint format typecheck test test-integration check
+.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -49,6 +49,9 @@ llm-check: ## Ping every model tier (fast/smart/strong) with the configured key
 
 data-translate: ## Build the French golden set by translating test tickets (Gemini)
 	$(UV) triage data translate
+
+eval-guardrails: ## PII leaks, injection and scope screening; report in docs/evaluation/guardrails.md
+	$(UV) triage eval guardrails --output ../docs/evaluation/guardrails.md
 
 run: ## Run the API with auto-reload on http://localhost:8000
 	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log
