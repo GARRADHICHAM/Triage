@@ -118,6 +118,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+# Enforced on the full suite (unit + integration): DB code is tested against Postgres.
 fail_under = 85
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@abstractmethod"]
 

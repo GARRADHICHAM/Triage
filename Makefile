@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent run lint format typecheck test test-integration check
+.PHONY: test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ agent-setup: ## Create the LangGraph checkpoint tables in Postgres (idempotent)
 eval-agent: ## End-to-end agent run up to review on a golden sample; docs/evaluation/agent.md
 	$(UV) triage eval agent --output ../docs/evaluation/agent.md
 
+worker: ## Run the queue worker (processes queued tickets until Ctrl+C)
+	$(UV) triage worker run
+
 run: ## Run the API with auto-reload on http://localhost:8000
 	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log
 
@@ -79,10 +82,13 @@ lint: ## Check formatting and lint rules
 typecheck: ## Static type checking (mypy --strict)
 	$(UV) mypy
 
-test: ## Unit tests with coverage
-	$(UV) pytest -m "not integration" --cov --cov-report=term-missing
+test: ## Unit tests (fast, no Docker)
+	$(UV) pytest -m "not integration"
 
 test-integration: ## Integration tests (needs Docker)
 	$(UV) pytest -m integration
 
-check: lint typecheck test ## Everything CI runs, except integration tests
+test-all: ## Unit + integration tests with coverage (>= 85%, as in CI; needs Docker)
+	$(UV) pytest --cov --cov-report=term-missing
+
+check: lint typecheck test ## Lint, types and unit tests (`make test-all` adds integration + coverage)

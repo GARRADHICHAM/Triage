@@ -1,8 +1,12 @@
 from collections.abc import Iterator
+from contextlib import AsyncExitStack
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from triage.api.app import create_app
 from triage.config import Environment, Settings
@@ -11,12 +15,24 @@ from triage.config import Environment, Settings
 @pytest.fixture
 def settings() -> Settings:
     # _env_file=None: never let a developer's local .env leak into tests.
-    return Settings(_env_file=None, environment=Environment.TEST, readiness_timeout_s=0.2)
+    return Settings(
+        _env_file=None,
+        environment=Environment.TEST,
+        readiness_timeout_s=0.2,
+        api_keys={"tests": SecretStr(TEST_API_KEY)},
+    )
+
+
+TEST_API_KEY = "fake-api-key-used-by-tests-only"  # gitleaks:allow (not a secret)
+
+
+async def _no_ticket_service(settings: Settings, engine: AsyncEngine, stack: AsyncExitStack) -> Any:
+    return None  # API tests that need it override `get_ticket_service`
 
 
 @pytest.fixture
 def app(settings: Settings) -> FastAPI:
-    return create_app(settings)
+    return create_app(settings, ticket_service_factory=_no_ticket_service)
 
 
 @pytest.fixture

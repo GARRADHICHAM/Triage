@@ -1,8 +1,9 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from triage.data.tickets import Channel, TicketLabels, TicketRecord, TicketSource
+from triage.data.tickets import TicketLabels, TicketRecord, TicketSource
 from triage.domain.taxonomy import Category, Intent, Language, Urgency
+from triage.domain.tickets import Channel
 from triage.evaluation.retrieval import (
     evaluate_retrieval,
     first_relevant_rank,

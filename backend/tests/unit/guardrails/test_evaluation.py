@@ -5,8 +5,9 @@ import pytest
 
 from tests.unit.guardrails.test_pipeline import _FakeAnonymizer
 from tests.unit.llm.fakes import FakeRouter, Reply
-from triage.data.tickets import Channel, PiiSpan, TicketLabels, TicketRecord, TicketSource
+from triage.data.tickets import PiiSpan, TicketLabels, TicketRecord, TicketSource
 from triage.domain.taxonomy import Category, Intent, Language, PiiType, Urgency
+from triage.domain.tickets import Channel
 from triage.evaluation.guardrails import (
     GuardrailCase,
     evaluate_pii,

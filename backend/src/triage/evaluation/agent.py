@@ -20,33 +20,9 @@ from decimal import Decimal
 from triage.agent.service import AgentService, TicketInput
 from triage.classification.routing import TEAM_BY_CATEGORY
 from triage.data.tickets import TicketRecord
+from triage.domain.language import detect_language
 from triage.domain.taxonomy import INTENT_CATEGORY, Intent, Language
 from triage.llm.usage import InMemoryUsageRecorder
-
-_FR = {
-    "le",
-    "la",
-    "les",
-    "de",
-    "des",
-    "et",
-    "est",
-    "vous",
-    "votre",
-    "vos",
-    "nous",
-    "pour",
-    "une",
-    "que",
-}
-_EN = {"the", "and", "is", "you", "your", "we", "for", "to", "of", "our", "please", "with", "an"}
-
-
-def detect_language(text: str) -> Language:
-    words = re.findall(r"[a-zà-ÿ]+", text.lower())
-    fr = sum(w in _FR for w in words)
-    en = sum(w in _EN for w in words)
-    return Language.FR if fr > en else Language.EN
 
 
 @dataclass(frozen=True, slots=True)

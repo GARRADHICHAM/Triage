@@ -35,6 +35,8 @@ eval_app = typer.Typer(no_args_is_help=True, help="Offline evaluations on the go
 llm_app = typer.Typer(no_args_is_help=True, help="LLM layer utilities.")
 model_app = typer.Typer(no_args_is_help=True, help="Classic (non-LLM) models.")
 agent_app = typer.Typer(no_args_is_help=True, help="Support agent (LangGraph).")
+worker_app = typer.Typer(no_args_is_help=True, help="Queue worker.")
+tickets_app = typer.Typer(no_args_is_help=True, help="Ticket utilities.")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
@@ -42,6 +44,8 @@ app.add_typer(eval_app, name="eval")
 app.add_typer(llm_app, name="llm")
 app.add_typer(model_app, name="model")
 app.add_typer(agent_app, name="agent")
+app.add_typer(worker_app, name="worker")
+app.add_typer(tickets_app, name="tickets")
 
 
 def _baseline_path(data_dir: Path) -> Path:
@@ -554,3 +558,72 @@ def eval_agent(
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(markdown, encoding="utf-8")
     typer.echo(markdown)
+
+
+@worker_app.command("run")
+def worker_run(
+    concurrency: Annotated[int, typer.Option(min=1, max=32)] = 2,
+    exit_when_idle: Annotated[
+        bool, typer.Option(help="Stop once the queue is empty (batch / demo mode).")
+    ] = False,
+) -> None:
+    """Process queued tickets until SIGTERM (or until the queue is empty)."""
+    from contextlib import AsyncExitStack
+
+    from triage.tickets.factory import build_ticket_service
+    from triage.worker.runner import Worker, install_signal_handlers
+
+    settings = get_settings()
+
+    async def _run() -> None:
+        stop = asyncio.Event()
+        install_signal_handlers(stop)
+        engine = create_db_engine(settings)
+        try:
+            async with AsyncExitStack() as stack:
+                service = await build_ticket_service(settings, engine, stack)
+                worker = Worker(service, concurrency=concurrency, stop_when_idle=exit_when_idle)
+                await worker.run(stop)
+        finally:
+            await engine.dispose()
+        typer.echo(f"Processed {worker.processed} tickets.")
+
+    asyncio.run(_run())
+
+
+@tickets_app.command("import")
+def tickets_import(
+    split: Annotated[EvalSplit, typer.Option(help="golden or golden-fr")] = EvalSplit.GOLDEN,
+    limit: Annotated[int, typer.Option(min=1, max=500)] = 20,
+) -> None:
+    """Queue golden tickets (keeping their reference) as if customers had sent them."""
+    from datetime import timedelta
+
+    from triage.domain.tickets import Channel
+    from triage.tickets.repository import TicketRepository
+
+    settings = get_settings()
+    tickets, _ = _eval_tickets(split, settings.data_dir)
+
+    async def _run() -> int:
+        engine = create_db_engine(settings)
+        repo = TicketRepository(create_session_factory(engine))
+        created = 0
+        now = settings.now()
+        try:
+            for i, ticket in enumerate(tickets[:limit]):
+                _, new = await repo.create(
+                    channel=Channel(ticket.channel),
+                    language=Language(ticket.language),
+                    sender_email=ticket.customer_email,
+                    body=ticket.body,
+                    now=now - timedelta(minutes=limit - i),
+                    idempotency_key=f"import:{ticket.ticket_id}",
+                    ticket_ref=ticket.ticket_id,
+                )
+                created += new
+        finally:
+            await engine.dispose()
+        return created
+
+    typer.echo(f"Queued {asyncio.run(_run())} new tickets (already imported ones are skipped).")

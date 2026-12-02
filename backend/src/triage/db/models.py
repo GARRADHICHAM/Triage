@@ -36,6 +36,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from triage.domain.commerce import OrderStatus, ProductCategory, RefundStatus, ShippingMethod
 from triage.domain.taxonomy import Language
+from triage.domain.tickets import Channel, TicketStatus
 from triage.rag.constants import EMBEDDING_DIMENSIONS
 
 NAMING_CONVENTION = {
@@ -259,3 +260,67 @@ class LlmCallRow(Base):
     latency_ms: Mapped[int]
     success: Mapped[bool]
     error_type: Mapped[str | None] = mapped_column(String(64))
+
+
+# --------------------------------------------------------------------------- tickets
+
+
+class TicketRow(Base):
+    """A customer message and everything the pipeline decided about it.
+
+    The agent's full state lives in the LangGraph checkpoint (thread = ticket_ref); this row
+    holds what the API, the queue and the dashboard need to query efficiently.
+    """
+
+    __tablename__ = "tickets"
+    __table_args__ = (
+        CheckConstraint("attempts >= 0", name="non_negative_attempts"),
+        CheckConstraint("csat_score BETWEEN 1 AND 5", name="csat_range"),
+        # queue: next available ticket
+        Index("ix_tickets_status_available_at", "status", "available_at"),
+        # review queue and dashboards
+        Index("ix_tickets_status_priority_created_at", "status", "priority", "created_at"),
+        Index("ix_tickets_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    ticket_ref: Mapped[str] = mapped_column(String(32), unique=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True)
+    channel: Mapped[Channel] = mapped_column(_str_enum(Channel, "channel"))
+    language: Mapped[Language] = mapped_column(_str_enum(Language, "language"))
+    sender_email: Mapped[str] = mapped_column(String(254))
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"), index=True
+    )
+    body: Mapped[str] = mapped_column(Text)
+
+    status: Mapped[TicketStatus] = mapped_column(_str_enum(TicketStatus, "ticket_status"))
+    attempts: Mapped[int] = mapped_column(default=0)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_by: Mapped[str | None] = mapped_column(String(64))
+    last_error: Mapped[str | None] = mapped_column(String(500))
+
+    guardrail_decision: Mapped[str | None] = mapped_column(String(32))
+    intent: Mapped[str | None] = mapped_column(String(64))
+    category: Mapped[str | None] = mapped_column(String(32))
+    urgency: Mapped[str | None] = mapped_column(String(16))
+    classifier_source: Mapped[str | None] = mapped_column(String(16))
+    team: Mapped[str | None] = mapped_column(String(32))
+    priority: Mapped[str | None] = mapped_column(String(4))
+
+    review_action: Mapped[str | None] = mapped_column(String(16))
+    reviewed_by: Mapped[str | None] = mapped_column(String(100))
+    final_reply: Mapped[str | None] = mapped_column(Text)
+    auto_resolved: Mapped[bool | None]
+
+    csat_score: Mapped[int | None]
+    csat_comment: Mapped[str | None] = mapped_column(String(1000))
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    csat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

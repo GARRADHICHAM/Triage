@@ -60,6 +60,10 @@ class Settings(BaseSettings):
 
     readiness_timeout_s: float = Field(default=2.0, gt=0)
 
+    # API clients: {"name": "key"} as JSON in TRIAGE_API_KEYS (e.g. the frontend, the
+    # e-mail ingestion job). The name is logged with every request, never the key.
+    api_keys: dict[str, SecretStr] = Field(default_factory=dict)
+
     # raw/ (downloads) and generated/ are git-ignored; eval/ and kb/ are committed.
     data_dir: Path = _REPO_ROOT / "data"
 
@@ -154,6 +158,13 @@ class Settings(BaseSettings):
     def _reject_dev_secrets_when_deployed(self) -> Self:
         if self.is_deployed and self.db_password.get_secret_value() == LOCAL_DEFAULT_DB_PASSWORD:
             msg = "TRIAGE_DB_PASSWORD must be set explicitly outside local/test environments"
+            raise ValueError(msg)
+        if self.is_deployed and not self.api_keys:
+            msg = "TRIAGE_API_KEYS must define at least one client outside local/test"
+            raise ValueError(msg)
+        weak = [name for name, key in self.api_keys.items() if len(key.get_secret_value()) < 24]
+        if weak:
+            msg = f"API keys must be at least 24 characters: {', '.join(sorted(weak))}"
             raise ValueError(msg)
         return self
 

@@ -2,9 +2,11 @@ from datetime import UTC, datetime
 
 from tests.unit.agent.test_graph import ALLOW, GROUNDED, _draft, _service
 from triage.agent.service import TicketInput
-from triage.data.tickets import Channel, TicketLabels, TicketRecord, TicketSource
+from triage.data.tickets import TicketLabels, TicketRecord, TicketSource
+from triage.domain.language import detect_language
 from triage.domain.taxonomy import INTENT_CATEGORY, Intent, Language, Urgency
-from triage.evaluation.agent import detect_language, evaluate_agent, render_markdown
+from triage.domain.tickets import Channel
+from triage.evaluation.agent import evaluate_agent, render_markdown
 from triage.llm.usage import InMemoryUsageRecorder
 
 

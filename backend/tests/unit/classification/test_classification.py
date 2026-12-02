@@ -11,8 +11,9 @@ from triage.classification.cascade import CascadeClassifier, tune_threshold
 from triage.classification.llm_classifier import INTENT_DESCRIPTIONS, LlmClassifier
 from triage.classification.routing import Priority, Team, route
 from triage.classification.types import Classification, ClassifierSource
-from triage.data.tickets import Channel, TicketLabels, TicketRecord, TicketSource
+from triage.data.tickets import TicketLabels, TicketRecord, TicketSource
 from triage.domain.taxonomy import INTENT_CATEGORY, Intent, Language, Urgency
+from triage.domain.tickets import Channel
 from triage.errors import DatasetError
 from triage.evaluation.classification import (
     Prediction,

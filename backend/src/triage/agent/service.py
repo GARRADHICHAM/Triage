@@ -25,7 +25,7 @@ class TicketInput:
     ticket_ref: str
     text: str
     language: Language
-    customer_ref: str
+    customer_ref: str | None  # None when the sender is not a known customer
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +85,21 @@ class AgentService:
             self._config(ticket.ticket_ref),
             context=self._deps,
         )
+        return await self.snapshot(ticket.ticket_ref)
+
+    async def run(self, ticket: TicketInput) -> AgentSnapshot:
+        """Idempotent entry point for workers (at-least-once delivery).
+
+        - never seen: start the graph;
+        - paused for review (or finished): return the state, do nothing;
+        - interrupted by a crash or an error mid-way: resume from the last checkpoint.
+        """
+        config = self._config(ticket.ticket_ref)
+        existing = await self._graph.aget_state(config)
+        if not existing.values:
+            return await self.start(ticket)
+        if existing.next and not existing.interrupts:
+            await self._graph.ainvoke(None, config, context=self._deps)
         return await self.snapshot(ticket.ticket_ref)
 
     async def review(self, ticket_ref: str, decision: ReviewDecision) -> AgentSnapshot:

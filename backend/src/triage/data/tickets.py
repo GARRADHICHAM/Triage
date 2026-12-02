@@ -20,7 +20,6 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from enum import StrEnum
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -31,6 +30,7 @@ from triage.data.company import COMPANY_NAME, COUNTRY_NAME, CURRENCY_SYMBOL, SUP
 from triage.data.urgency import UrgencySignal, compute_urgency
 from triage.domain.commerce import OrderStatus
 from triage.domain.taxonomy import INTENT_CATEGORY, Category, Intent, Language, PiiType, Urgency
+from triage.domain.tickets import Channel
 from triage.errors import DatasetError
 
 _PLACEHOLDER: Final = re.compile(r"\{\{([^{}]+)\}\}")
@@ -97,12 +97,6 @@ PII_PHRASES: Final = (
 
 _ACCOUNT_TYPES: Final = ("Premium", "Standard", "Business", "Gold", "Free")
 _ACCOUNT_CATEGORIES: Final = ("Pro", "Basic", "Family", "Student")
-
-
-class Channel(StrEnum):
-    EMAIL = "email"
-    WEB_FORM = "web_form"
-    CHAT = "chat"
 
 
 class PiiSpan(BaseModel):

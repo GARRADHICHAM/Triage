@@ -29,7 +29,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Checkpointer, interrupt
 from pydantic import BaseModel, model_validator
 
-from triage.agent.orders import OrderLookup, mentioned_order_numbers
+from triage.agent.orders import OrderContext, OrderLookup, mentioned_order_numbers
 from triage.agent.prompts import (
     DraftOutput,
     GroundingVerdict,
@@ -57,7 +57,7 @@ class AgentState(TypedDict, total=False):
     ticket_ref: str
     text: str
     language: str
-    customer_ref: str
+    customer_ref: str | None
     # guardrails
     anonymized_text: str
     pii_mapping: dict[str, str]
@@ -186,9 +186,13 @@ async def gather_context(state: AgentState, runtime: Runtime[AgentDeps]) -> dict
     chunks = await deps.retriever.search(
         f"{INTENT_DESCRIPTIONS[intent]}. {text}", language=_language(state), top_k=deps.kb_top_k
     )
-    orders = await deps.orders.for_customer(
-        state["customer_ref"], mentioned_order_numbers(text), now=deps.clock()
-    )
+    customer_ref = state.get("customer_ref")
+    if customer_ref:
+        orders = await deps.orders.for_customer(
+            customer_ref, mentioned_order_numbers(text), now=deps.clock()
+        )
+    else:  # unknown sender: no order data can be disclosed
+        orders = OrderContext(orders=[], not_found=mentioned_order_numbers(text))
     return {
         "policies": [
             {"doc_id": c.doc_id, "heading": c.heading, "content": c.content, "score": c.score}

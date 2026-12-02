@@ -6,14 +6,15 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 7 of 13 — LangGraph agent with human review. Architecture decisions:
+**Status:** step 8 of 13 — API, queue and worker. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
 [ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer),
 [ADR 0005](docs/adr/0005-guardrails.md) (guardrails),
 [ADR 0006](docs/adr/0006-classification-cascade.md) (classification),
-[ADR 0007](docs/adr/0007-agent-workflow.md) (agent).
+[ADR 0007](docs/adr/0007-agent-workflow.md) (agent),
+[ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue).
 
 ## Repository layout
 
@@ -44,14 +45,16 @@ make model-train      # train the TF-IDF baseline, tune the cascade threshold
 make eval-classification # baseline vs. LLM vs. cascade (intent, urgency, team, cost)
 make agent-setup      # create the LangGraph checkpoint tables
 make eval-agent       # end-to-end agent run up to human review on a golden sample
+make agent-setup      # LangGraph checkpoint tables
+make worker           # process queued tickets (Ctrl+C to stop)
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
 Quality checks (the same ones CI runs):
 
 ```bash
-make check            # ruff format/lint + mypy --strict + unit tests with coverage
-make test-integration # tests against a real Postgres (testcontainers, needs Docker)
+make check            # ruff format/lint + mypy --strict + unit tests
+make test-all         # unit + integration (real Postgres) with coverage >= 85%, as in CI
 make hooks            # install pre-commit hooks (after `git init`)
 ```
 
@@ -111,6 +114,26 @@ uv run --directory backend triage agent review TCK-012338 --action approve
 
 On 54 golden tickets: 100% routed right, 100% grounded after the revision loop, 100% in the
 customer's language, $0.0027 and 7 s (p50) per ticket: [docs/evaluation/agent.md](docs/evaluation/agent.md).
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/tickets` | queue a customer message (202; `Idempotency-Key` supported) |
+| `GET /v1/tickets?status=awaiting_review&team=billing` | review queue (keyset pagination) |
+| `GET /v1/tickets/{ref}` | ticket + what the reviewer needs (draft, sources, orders, checks) |
+| `POST /v1/tickets/{ref}/review` | `approve`, `edit` (with the final text) or `reject` |
+| `POST /v1/tickets/{ref}/feedback` | customer satisfaction 1–5 |
+| `GET /v1/metrics/summary`, `/v1/metrics/daily` | KPIs: auto-resolution, response time, cost per ticket, CSAT |
+
+Authentication: `X-API-Key` (keys in `TRIAGE_API_KEYS`). A worker (`make worker`) claims
+queued tickets from Postgres (`FOR UPDATE SKIP LOCKED`), runs the agent up to the human
+review, retries failures with backoff. Demo:
+
+```bash
+uv run --directory backend triage tickets import --split golden --limit 10
+uv run --directory backend triage worker run --exit-when-idle
+```
 
 ## API conventions
 
