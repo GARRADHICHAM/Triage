@@ -6,13 +6,15 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 1 of 13 — project foundation. See [ADR 0001](docs/adr/0001-architecture-and-stack.md)
-for the architecture and stack decisions.
+**Status:** step 2 of 13 — data. Architecture decisions:
+[ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
+[ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset).
 
 ## Repository layout
 
 ```
 backend/     Python service (FastAPI API, worker, agent) — uv, ruff, mypy --strict, pytest
+data/        eval/ (committed golden set); raw/ and generated/ are rebuilt by `make data`
 frontend/    Next.js review queue & dashboard (later step)
 deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP (later step)
 docs/        Architecture decision records, evaluation, runbook
@@ -25,6 +27,9 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, GNU make.
 ```bash
 make install          # backend deps + creates .env from .env.example
 make db-up            # Postgres 16 + pgvector, waits until healthy
+make db-migrate       # apply Alembic migrations
+make data             # download the pinned Bitext dataset + build labelled tickets
+make db-seed          # load the synthetic back office (customers, orders, refunds)
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -35,6 +40,14 @@ make check            # ruff format/lint + mypy --strict + unit tests with cover
 make test-integration # tests against a real Postgres (testcontainers, needs Docker)
 make hooks            # install pre-commit hooks (after `git init`)
 ```
+
+## Data
+
+Support tickets come from the public [Bitext dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)
+(CDLA-Sharing-1.0), linked to a deterministic synthetic back office: 2,000 customers,
+6,000 orders with realistic lifecycles (late shipments, returns, refunds). Each ticket
+carries ground truth for every stage: category, intent, urgency, the order it is about,
+and the exact personal data it contains. See [data/eval/README.md](data/eval/README.md).
 
 ## API conventions
 

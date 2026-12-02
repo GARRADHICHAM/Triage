@@ -14,7 +14,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 # backend/src/triage/config.py -> repository root is three levels above `triage/`.
-_REPO_ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT_ENV_FILE = _REPO_ROOT / ".env"
 
 LOCAL_DEFAULT_DB_PASSWORD = "triage-local-only"  # noqa: S105 - documented dev-only default
 
@@ -57,6 +58,9 @@ class Settings(BaseSettings):
     db_pool_timeout_s: float = Field(default=10.0, gt=0)
 
     readiness_timeout_s: float = Field(default=2.0, gt=0)
+
+    # raw/ (downloads) and generated/ are git-ignored; eval/ is committed.
+    data_dir: Path = _REPO_ROOT / "data"
 
     @property
     def is_deployed(self) -> bool:

@@ -35,6 +35,12 @@ class InvalidInputError(TriageError):
     code = "invalid_input"
 
 
+class DatasetError(TriageError):
+    """A source dataset is missing, corrupted or does not match its expected schema."""
+
+    code = "dataset_error"
+
+
 class ExternalServiceError(TriageError):
     """A dependency (LLM provider, database, ...) failed or timed out."""
 

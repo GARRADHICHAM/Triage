@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks db-up db-down db-reset run lint format typecheck test test-integration check
+.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -23,6 +23,20 @@ db-down: ## Stop local services (data is kept)
 
 db-reset: ## Stop local services and DELETE the database volume
 	docker compose down -v
+
+db-migrate: ## Apply database migrations (alembic upgrade head)
+	$(UV) alembic upgrade head
+
+db-seed: ## Load the synthetic back office (customers, orders, refunds) into Postgres
+	$(UV) triage db seed
+
+data-download: ## Download the pinned Bitext dataset into data/raw
+	$(UV) triage data download
+
+data-build: ## Build labelled tickets: data/generated (train/test) + data/eval (golden)
+	$(UV) triage data build
+
+data: data-download data-build ## Download + build the dataset
 
 run: ## Run the API with auto-reload on http://localhost:8000
 	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log

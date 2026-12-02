@@ -1,0 +1,21 @@
+{
+  "generator_version": "0.1.0",
+  "source_revision": "430d1a89bd93bd1fa23c16f29dd53e73f0087443",
+  "source_sha256": "6f81102b0100b97b8468eb04368033a23206bf1fde9d53500d5806ec1001a434",
+  "seed": 20261130,
+  "reference_time": "2026-11-30T12:00:00Z",
+  "source_rows": 26872,
+  "unique_rows": 24274,
+  "split_sizes": {
+    "train": 21698,
+    "test": 2414,
+    "golden": 162
+  },
+  "urgency_distribution": {
+    "high": 3765,
+    "low": 11198,
+    "medium": 9311
+  },
+  "tickets_with_pii": 6517,
+  "tickets_with_order": 10361
+}
