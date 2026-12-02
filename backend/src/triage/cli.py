@@ -37,6 +37,7 @@ model_app = typer.Typer(no_args_is_help=True, help="Classic (non-LLM) models.")
 agent_app = typer.Typer(no_args_is_help=True, help="Support agent (LangGraph).")
 worker_app = typer.Typer(no_args_is_help=True, help="Queue worker.")
 tickets_app = typer.Typer(no_args_is_help=True, help="Ticket utilities.")
+api_app = typer.Typer(no_args_is_help=True, help="HTTP API utilities.")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
@@ -46,6 +47,7 @@ app.add_typer(model_app, name="model")
 app.add_typer(agent_app, name="agent")
 app.add_typer(worker_app, name="worker")
 app.add_typer(tickets_app, name="tickets")
+app.add_typer(api_app, name="api")
 
 
 def _baseline_path(data_dir: Path) -> Path:
@@ -627,3 +629,26 @@ def tickets_import(
         return created
 
     typer.echo(f"Queued {asyncio.run(_run())} new tickets (already imported ones are skipped).")
+
+
+@api_app.command("openapi")
+def api_openapi(
+    output: Annotated[Path, typer.Option(help="Where to write the schema (JSON).")],
+) -> None:
+    """Export the OpenAPI schema (the frontend generates its TypeScript types from it)."""
+    import json as _json
+
+    from triage.api.app import create_app
+    from triage.config import Environment, Settings
+
+    async def _no_service(*_: object) -> None:
+        return None
+
+    # A neutral, local configuration: the schema must not depend on the environment.
+    app = create_app(
+        Settings(_env_file=None, environment=Environment.LOCAL),
+        ticket_service_factory=_no_service,  # type: ignore[arg-type]
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(_json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    typer.echo(f"OpenAPI schema written to {output}")

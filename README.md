@@ -6,7 +6,7 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 8 of 13 — API, queue and worker. Architecture decisions:
+**Status:** step 9 of 13 — review UI (Next.js). Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
@@ -14,14 +14,15 @@ human in the loop before anything is sent, and track quality and cost per ticket
 [ADR 0005](docs/adr/0005-guardrails.md) (guardrails),
 [ADR 0006](docs/adr/0006-classification-cascade.md) (classification),
 [ADR 0007](docs/adr/0007-agent-workflow.md) (agent),
-[ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue).
+[ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue),
+[ADR 0009](docs/adr/0009-frontend-bff.md) (frontend).
 
 ## Repository layout
 
 ```
 backend/     Python service (FastAPI API, worker, agent) — uv, ruff, mypy --strict, pytest
 data/        kb/ (policy documents EN/FR), eval/ (golden set); raw/ + generated/ rebuilt by `make data`
-frontend/    Next.js review queue & dashboard (later step)
+frontend/    Next.js review UI (BFF, typed API client, EN/FR) — see frontend/README.md
 deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP (later step)
 docs/        Architecture decision records, evaluation, runbook
 ```
@@ -133,6 +134,20 @@ review, retries failures with backoff. Demo:
 ```bash
 uv run --directory backend triage tickets import --split golden --limit 10
 uv run --directory backend triage worker run --exit-when-idle
+```
+
+## Review UI
+
+Next.js 16 frontend (`frontend/`): a review queue sorted by priority and age, and a ticket
+screen with the customer message, the editable draft, the policies and orders it used, the
+fact check and the guardrail decision. "Send" approves the draft as is or sends the edited
+text; the API key stays on the server. English and French.
+
+```bash
+make api-types        # regenerate the frontend's TypeScript types from the API schema
+make frontend-install && make frontend-dev   # http://localhost:3000 (API on :8000)
+make frontend-check   # lint, types, unit tests, production build
+make frontend-e2e     # Playwright against the running stack
 ```
 
 ## API conventions

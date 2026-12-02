@@ -1,0 +1,108 @@
+{
+  "App": {
+    "title": "Triage",
+    "tagline": "Revue du service client",
+    "nav": {
+      "queue": "File de revue",
+      "dashboard": "Tableau de bord"
+    },
+    "language": "Langue"
+  },
+  "Queue": {
+    "title": "File de revue",
+    "subtitle": "Brouillons en attente d'une décision humaine, les plus urgents d'abord.",
+    "empty": "Rien à relire. 🎉",
+    "loading": "Chargement des tickets…",
+    "allTeams": "Toutes les équipes",
+    "team": "Équipe",
+    "done": "Ticket {ref} traité.",
+    "columns": {
+      "ticket": "Ticket",
+      "received": "Reçu",
+      "request": "Demande",
+      "team": "Équipe",
+      "priority": "Priorité",
+      "checks": "Contrôles"
+    },
+    "statusTabs": {
+      "awaiting_review": "À relire",
+      "failed": "En échec",
+      "sent": "Envoyés",
+      "rejected": "Rejetés",
+      "all": "Tous"
+    },
+    "byLlm": "classé par LLM",
+    "unknownCustomer": "expéditeur inconnu"
+  },
+  "Ticket": {
+    "back": "← Retour à la file",
+    "loading": "Chargement du ticket…",
+    "message": "Message du client",
+    "draft": "Brouillon de réponse",
+    "noDraft": "Pas de brouillon automatique pour ce ticket : rédigez la réponse vous-même.",
+    "finalReply": "Réponse envoyée",
+    "reviewer": "Votre nom",
+    "send": "Envoyer la réponse",
+    "sendEdited": "Envoyer la réponse modifiée",
+    "reject": "Clore sans réponse",
+    "sending": "Envoi…",
+    "editedHint": "Vous avez modifié le brouillon : il sera envoyé tel quel.",
+    "humanAction": "Action requise de l'équipe",
+    "classification": "Classification",
+    "intent": "Demande",
+    "urgency": "Urgence",
+    "confidence": "Confiance",
+    "classifier": "Classifieur",
+    "routing": "Routage",
+    "guardrails": "Garde-fous",
+    "grounding": "Vérification des faits",
+    "grounded": "Toutes les affirmations sont appuyées par les sources.",
+    "notGrounded": "Vérifiez ces points avant l'envoi :",
+    "notChecked": "Non vérifié.",
+    "sources": "Politiques utilisées",
+    "orders": "Commandes du client",
+    "noOrders": "Aucune commande disponible pour cet expéditeur.",
+    "internalNote": "Note pour le relecteur",
+    "csat": "Note du client",
+    "notFound": "Ticket introuvable.",
+    "errors": {
+      "empty": "La réponse ne peut pas être vide.",
+      "reviewer": "Indiquez votre nom.",
+      "generic": "L'action a échoué : {message}"
+    }
+  },
+  "Labels": {
+    "status": {
+      "queued": "En file",
+      "processing": "En traitement",
+      "awaiting_review": "À relire",
+      "sent": "Envoyé",
+      "rejected": "Rejeté",
+      "failed": "En échec"
+    },
+    "team": {
+      "orders_delivery": "Commandes & livraison",
+      "returns_refunds": "Retours & remboursements",
+      "billing": "Facturation",
+      "accounts": "Comptes",
+      "customer_care": "Relation client",
+      "trust_safety": "Sécurité"
+    },
+    "priority": {
+      "p1": "P1 · urgent",
+      "p2": "P2",
+      "p3": "P3"
+    },
+    "urgency": {
+      "high": "Haute",
+      "medium": "Moyenne",
+      "low": "Basse"
+    },
+    "guardrail": {
+      "allow": "Validé",
+      "block_injection": "Manipulation suspectée",
+      "out_of_scope": "Hors périmètre",
+      "needs_review": "Non contrôlé"
+    }
+  }
+}

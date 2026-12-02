@@ -1,0 +1,60 @@
+name: CI frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", "backend/src/triage/api/**", ".github/workflows/ci-frontend.yml"]
+  pull_request:
+    paths: ["frontend/**", "backend/src/triage/api/**", ".github/workflows/ci-frontend.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  api-contract:
+    name: API types in sync with the backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Export OpenAPI schema from the backend
+        working-directory: backend
+        run: uv sync --locked && uv run triage api openapi --output ../frontend/openapi.json
+      - run: npm run gen:api
+      - name: Fail if the committed schema or types are stale
+        run: git diff --exit-code -- openapi.json src/lib/api/schema.ts
+
+  checks:
+    name: Lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

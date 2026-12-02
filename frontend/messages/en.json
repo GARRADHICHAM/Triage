@@ -1,0 +1,108 @@
+{
+  "App": {
+    "title": "Triage",
+    "tagline": "Customer support review",
+    "nav": {
+      "queue": "Review queue",
+      "dashboard": "Dashboard"
+    },
+    "language": "Language"
+  },
+  "Queue": {
+    "title": "Review queue",
+    "subtitle": "Drafts waiting for a human decision, most urgent first.",
+    "empty": "Nothing to review. 🎉",
+    "loading": "Loading tickets…",
+    "allTeams": "All teams",
+    "team": "Team",
+    "done": "Ticket {ref} handled.",
+    "columns": {
+      "ticket": "Ticket",
+      "received": "Received",
+      "request": "Request",
+      "team": "Team",
+      "priority": "Priority",
+      "checks": "Checks"
+    },
+    "statusTabs": {
+      "awaiting_review": "To review",
+      "failed": "Failed",
+      "sent": "Sent",
+      "rejected": "Rejected",
+      "all": "All"
+    },
+    "byLlm": "classified by LLM",
+    "unknownCustomer": "unknown sender"
+  },
+  "Ticket": {
+    "back": "← Back to the queue",
+    "loading": "Loading ticket…",
+    "message": "Customer message",
+    "draft": "Draft reply",
+    "noDraft": "No automatic draft for this ticket: write the reply yourself.",
+    "finalReply": "Reply sent",
+    "reviewer": "Your name",
+    "send": "Send reply",
+    "sendEdited": "Send edited reply",
+    "reject": "Close without reply",
+    "sending": "Sending…",
+    "editedHint": "You edited the draft: it will be sent as written.",
+    "humanAction": "Action needed from the team",
+    "classification": "Classification",
+    "intent": "Request",
+    "urgency": "Urgency",
+    "confidence": "Confidence",
+    "classifier": "Classifier",
+    "routing": "Routing",
+    "guardrails": "Guardrails",
+    "grounding": "Fact check",
+    "grounded": "All statements are supported by the sources.",
+    "notGrounded": "Check these points before sending:",
+    "notChecked": "Not checked.",
+    "sources": "Policies used",
+    "orders": "Customer orders",
+    "noOrders": "No orders available for this sender.",
+    "internalNote": "Note for the reviewer",
+    "csat": "Customer rating",
+    "notFound": "Ticket not found.",
+    "errors": {
+      "empty": "The reply cannot be empty.",
+      "reviewer": "Please enter your name.",
+      "generic": "The action failed: {message}"
+    }
+  },
+  "Labels": {
+    "status": {
+      "queued": "Queued",
+      "processing": "Processing",
+      "awaiting_review": "To review",
+      "sent": "Sent",
+      "rejected": "Rejected",
+      "failed": "Failed"
+    },
+    "team": {
+      "orders_delivery": "Orders & delivery",
+      "returns_refunds": "Returns & refunds",
+      "billing": "Billing",
+      "accounts": "Accounts",
+      "customer_care": "Customer care",
+      "trust_safety": "Trust & safety"
+    },
+    "priority": {
+      "p1": "P1 · urgent",
+      "p2": "P2",
+      "p3": "P3"
+    },
+    "urgency": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "guardrail": {
+      "allow": "Passed",
+      "block_injection": "Suspected manipulation",
+      "out_of_scope": "Out of scope",
+      "needs_review": "Not screened"
+    }
+  }
+}

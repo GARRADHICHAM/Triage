@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
+.PHONY: frontend-install frontend-dev frontend-check frontend-e2e api-types test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -92,3 +92,19 @@ test-all: ## Unit + integration tests with coverage (>= 85%, as in CI; needs Doc
 	$(UV) pytest --cov --cov-report=term-missing
 
 check: lint typecheck test ## Lint, types and unit tests (`make test-all` adds integration + coverage)
+
+frontend-install: ## Install frontend dependencies (npm ci)
+	cd frontend && npm ci
+
+frontend-dev: ## Next.js dev server on http://localhost:3000 (needs the API running)
+	cd frontend && npm run dev
+
+frontend-check: ## Frontend lint + typecheck + unit tests + production build
+	cd frontend && npm run lint && npm run typecheck && npm test && npm run build
+
+frontend-e2e: ## Playwright tests against a running stack (API + built frontend on :3000)
+	cd frontend && npm run test:e2e
+
+api-types: ## Export the OpenAPI schema and regenerate the frontend TypeScript types
+	$(UV) triage api openapi --output ../frontend/openapi.json
+	cd frontend && npm run gen:api
