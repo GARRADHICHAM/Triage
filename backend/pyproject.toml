@@ -17,6 +17,7 @@ dependencies = [
     "typer>=0.15",
     "litellm>=1.60",
     "pgvector>=0.3.6",
+    "langfuse>=4.7,<5",
 ]
 
 [project.scripts]
@@ -96,7 +97,11 @@ addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importli
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = ["integration: needs Docker (real Postgres via testcontainers)"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # Third-party: LiteLLM's router TypedDicts use ReadOnly items; harmless pydantic notice.
+    "ignore:Items? .* (is|are) using the `ReadOnly` qualifier:UserWarning",
+]
 
 [tool.coverage.run]
 source = ["triage"]

@@ -5,7 +5,9 @@
 | `golden_en.jsonl` | 162 English tickets (6 per intent × 27 intents) used to evaluate classification, routing, guardrails and answers. Never used for training or few-shot examples. |
 | `dataset_manifest.json` | Inputs that produced this set (source commit + SHA-256, seed, reference time) and statistics. |
 
-The French part of the evaluation set is added in step 4 (translation with Gemini, hand-reviewed).
+`golden_fr.jsonl` (French, 3 tickets per intent) is produced by `make data-translate`: test-split
+templates translated with Gemini (placeholders preserved and verified), then filled with
+French customers' data. Translated tickets have no `reference_response`.
 
 ## How it is produced
 

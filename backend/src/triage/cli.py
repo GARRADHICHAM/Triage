@@ -9,13 +9,17 @@ import typer
 from triage.config import get_settings
 from triage.data.bitext import LOCAL_FILENAME, download_bitext
 from triage.data.commerce import CommerceConfig, generate_commerce
-from triage.data.io import read_jsonl
+from triage.data.io import read_jsonl, write_jsonl
 from triage.data.pipeline import GOLDEN_FILENAME, BuildOptions, build_splits, write_splits
 from triage.data.seed import seed_commerce
-from triage.data.tickets import TicketRecord
+from triage.data.tickets import TicketBuildConfig, TicketBuilder, TicketRecord
+from triage.data.translate import build_french_tickets, select_sources
 from triage.db.engine import create_db_engine
 from triage.db.session import create_session_factory
+from triage.domain.taxonomy import Language
 from triage.evaluation.retrieval import evaluate_retrieval, relevance_from_kb, render_markdown
+from triage.llm.client import create_llm_client
+from triage.llm.usage import DbUsageRecorder, InMemoryUsageRecorder, LlmUsage, ModelTier
 from triage.logging import configure_logging
 from triage.rag.documents import load_knowledge_base
 from triage.rag.embeddings import EmbedderKind, build_embedder
@@ -27,10 +31,26 @@ data_app = typer.Typer(no_args_is_help=True, help="Dataset preparation.")
 db_app = typer.Typer(no_args_is_help=True, help="Database utilities.")
 kb_app = typer.Typer(no_args_is_help=True, help="Knowledge base (RAG) indexing.")
 eval_app = typer.Typer(no_args_is_help=True, help="Offline evaluations on the golden set.")
+llm_app = typer.Typer(no_args_is_help=True, help="LLM layer utilities.")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
 app.add_typer(eval_app, name="eval")
+app.add_typer(llm_app, name="llm")
+
+GOLDEN_FR_FILENAME = "golden_fr.jsonl"
+
+
+class _TeeRecorder:
+    """Records usage in the database and in memory (to print a cost summary)."""
+
+    def __init__(self, *recorders: InMemoryUsageRecorder | DbUsageRecorder) -> None:
+        self._recorders = recorders
+
+    async def record(self, usage: LlmUsage) -> None:
+        for recorder in self._recorders:
+            await recorder.record(usage)
+
 
 EmbedderOption = Annotated[
     EmbedderKind,
@@ -134,3 +154,63 @@ def eval_retrieval(
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(markdown, encoding="utf-8")
     typer.echo(markdown)
+
+
+@data_app.command("translate")
+def translate(
+    per_intent: Annotated[int, typer.Option(min=1, max=20)] = 3,
+    concurrency: Annotated[int, typer.Option(min=1, max=16)] = 4,
+) -> None:
+    """Build the French golden set (data/eval/golden_fr.jsonl) by translating test tickets."""
+    settings = get_settings()
+    data_dir = settings.data_dir
+    test_tickets = read_jsonl(data_dir / "generated" / "tickets_test.jsonl", TicketRecord)
+    commerce_config = CommerceConfig()
+    sources = select_sources(test_tickets, per_intent=per_intent, seed=commerce_config.seed)
+    builder = TicketBuilder(
+        generate_commerce(commerce_config),
+        TicketBuildConfig(seed=commerce_config.seed + 2),
+        language=Language.FR,
+    )
+
+    async def _run() -> None:
+        engine = create_db_engine(settings)
+        memory = InMemoryUsageRecorder()
+        try:
+            recorder = _TeeRecorder(memory, DbUsageRecorder(create_session_factory(engine)))
+            client = create_llm_client(settings, recorder)
+            tickets, report = await build_french_tickets(
+                client, sources, builder, concurrency=concurrency
+            )
+        finally:
+            await engine.dispose()
+        count = write_jsonl(data_dir / "eval" / GOLDEN_FR_FILENAME, tickets)
+        typer.echo(f"Wrote {count} French tickets. {report}")
+        typer.echo(f"LLM calls: {len(memory.records)}, cost: ${memory.total_cost():.4f}")
+
+    asyncio.run(_run())
+
+
+@llm_app.command("check")
+def llm_check() -> None:
+    """Send a tiny prompt to every tier: verifies the key, the models and the price table."""
+    settings = get_settings()
+
+    async def _run() -> None:
+        memory = InMemoryUsageRecorder()
+        client = create_llm_client(settings, memory)
+        for tier in ModelTier:
+            completion = await client.complete(
+                tier,
+                [{"role": "user", "content": "Reply with the single word: OK"}],
+                purpose="health_check",
+                max_tokens=16,
+            )
+            u = completion.usage
+            typer.echo(
+                f"{tier.value:7} model={u.model} latency={u.latency_ms}ms "
+                f"tokens={u.input_tokens}/{u.output_tokens} cost=${u.cost_usd} "
+                f"reply={completion.text.strip()[:20]!r}"
+            )
+
+    asyncio.run(_run())

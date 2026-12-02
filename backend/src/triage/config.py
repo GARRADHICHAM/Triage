@@ -71,6 +71,28 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(default=30.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)
 
+    # Model chain per tier: first = primary, the rest = fallbacks in order (JSON list in env).
+    # Pinned versions on purpose: a "-latest" alias can change behaviour silently.
+    llm_fast_models: list[str] = Field(
+        default=["gemini/gemini-3.5-flash-lite", "gemini/gemini-3.1-flash-lite"], min_length=1
+    )
+    llm_smart_models: list[str] = Field(
+        default=["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"], min_length=1
+    )
+    # No pinned Pro model is available besides the deprecated 2.5: documented exception.
+    llm_strong_models: list[str] = Field(
+        default=["gemini/gemini-pro-latest", "gemini/gemini-3.8-flash"], min_length=1
+    )
+
+    # Langfuse tracing is enabled only when both keys are set.
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_host: str = "https://cloud.langfuse.com"
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key)
+
     @property
     def is_deployed(self) -> bool:
         return self.environment in {Environment.STAGING, Environment.PRODUCTION}
@@ -87,7 +109,7 @@ class Settings(BaseSettings):
             database=self.db_name,
         )
 
-    @field_validator("gemini_api_key", mode="before")
+    @field_validator("gemini_api_key", "langfuse_secret_key", "langfuse_public_key", mode="before")
     @classmethod
     def _empty_key_means_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

@@ -92,6 +92,7 @@ def test_no_placeholder_survives(tickets: list[TicketRecord]) -> None:
     for t in tickets:
         assert "{{" not in t.body
         assert "}}" not in t.body
+        assert t.reference_response is not None
         assert "{{" not in t.reference_response
 
 

@@ -232,3 +232,30 @@ class KbChunkRow(Base):
     )
 
     document: Mapped[KbDocumentRow] = relationship(back_populates="chunks")
+
+
+# --------------------------------------------------------------------------- LLM usage
+
+
+class LlmCallRow(Base):
+    """One row per LLM call (success or failure): the source of cost-per-ticket metrics."""
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (
+        CheckConstraint("input_tokens >= 0 AND output_tokens >= 0", name="non_negative_tokens"),
+        Index("ix_llm_calls_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Public ticket reference (e.g. TCK-000123); a foreign key arrives with the tickets table.
+    ticket_ref: Mapped[str | None] = mapped_column(String(32), index=True)
+    purpose: Mapped[str] = mapped_column(String(64))
+    tier: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    latency_ms: Mapped[int]
+    success: Mapped[bool]
+    error_type: Mapped[str | None] = mapped_column(String(64))

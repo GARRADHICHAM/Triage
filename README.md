@@ -6,10 +6,11 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 3 of 13 — bilingual RAG. Architecture decisions:
+**Status:** step 4 of 13 — LLM layer. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
-[ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval).
+[ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
+[ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer).
 
 ## Repository layout
 
@@ -33,6 +34,8 @@ make data             # download the pinned Bitext dataset + build labelled tick
 make db-seed          # load the synthetic back office (customers, orders, refunds)
 make kb-ingest        # embed + index the knowledge base (needs GEMINI_API_KEY in .env)
 make eval-retrieval   # hit@k / MRR of vector, keyword and hybrid search on the golden set
+make llm-check        # ping each model tier (fast / smart / strong) with your key
+make data-translate   # build the French golden set (translation with Gemini)
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -60,6 +63,14 @@ Search fuses the two rankings with Reciprocal Rank Fusion and stays in the ticke
 language. Results: [docs/evaluation](docs/evaluation/).
 
 Without an API key, every command accepts `--embedder hashing` (offline, not semantic).
+
+## LLM layer
+
+Code asks for a tier (`fast`, `smart`, `strong`), never a model: each tier is a chain of
+Gemini models with automatic fallback (LiteLLM Router). Structured outputs are validated
+with Pydantic (one corrective retry). Every call is recorded in `llm_calls` with its
+ticket, model, tokens, cost and latency, which gives the cost per ticket. Langfuse
+tracing is optional (`TRIAGE_LANGFUSE_*` in `.env`).
 
 ## API conventions
 

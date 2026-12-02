@@ -144,7 +144,8 @@ class TicketRecord(BaseModel):
     body: str
     labels: TicketLabels
     source: TicketSource
-    reference_response: str  # Bitext's generic answer, filled; a style reference only
+    # Bitext's generic answer, filled; a style reference only (None for translated tickets)
+    reference_response: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +194,25 @@ def fill_response(template: str, values: Mapping[str, str]) -> str:
     return re.sub(r"[ \t]{2,}", " ", text)
 
 
-def _format_date(value: date) -> str:
+_FR_MONTHS: Final = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+
+
+def _format_date(value: date, language: Language = Language.EN) -> str:
+    if language is Language.FR:
+        return f"{value.day} {_FR_MONTHS[value.month - 1]}"
     return f"{value:%B} {value.day}"
 
 
@@ -207,23 +226,27 @@ def _join(parts: Sequence[str]) -> str:
 
 
 class TicketBuilder:
-    def __init__(self, commerce: CommerceData, config: TicketBuildConfig) -> None:
+    def __init__(
+        self, commerce: CommerceData, config: TicketBuildConfig, language: Language = Language.EN
+    ) -> None:
         self._config = config
+        self._language = language
         self._now = commerce.config.reference_time
         self._rng = random.Random(config.seed)
         self._customers = commerce.customer_by_id()
         self._refund_amount = {r.order_id: r.amount for r in commerce.refunds}
 
-        en_ids = {c.id for c in commerce.customers if c.language is Language.EN}
-        self._en_customers = [c for c in commerce.customers if c.id in en_ids]
-        self._en_orders = [o for o in commerce.orders if o.customer_id in en_ids]
+        # Tickets are linked to customers (and their orders) who speak the ticket's language.
+        ids = {c.id for c in commerce.customers if c.language is language}
+        self._pool_customers = [c for c in commerce.customers if c.id in ids]
+        self._pool_orders = [o for o in commerce.orders if o.customer_id in ids]
         self._by_status: dict[OrderStatus, list[OrderRecord]] = defaultdict(list)
-        for order in self._en_orders:
+        for order in self._pool_orders:
             self._by_status[order.status].append(order)
-        self._late = [o for o in self._en_orders if o.is_late(self._now)]
-        self._invoiced = [o for o in self._en_orders if o.invoice_number]
-        if not self._en_customers or not self._en_orders:
-            msg = "Commerce data has no English-speaking customers with orders"
+        self._late = [o for o in self._pool_orders if o.is_late(self._now)]
+        self._invoiced = [o for o in self._pool_orders if o.invoice_number]
+        if not self._pool_customers or not self._pool_orders:
+            msg = f"Commerce data has no {language.value} customers with orders"
             raise DatasetError(msg)
 
     def build(self, rows: Sequence[BitextRow]) -> list[TicketRecord]:
@@ -245,7 +268,7 @@ class TicketBuilder:
         for status in rng.sample(preferences, len(preferences)):
             if pool := self._by_status.get(status):
                 return rng.choice(pool)
-        return rng.choice(self._en_orders)
+        return rng.choice(self._pool_orders)
 
     def _values(self, customer: CustomerRecord, order: OrderRecord | None) -> dict[str, str]:
         rng = self._rng
@@ -267,7 +290,9 @@ class TicketBuilder:
             if order.invoice_number:
                 values["Invoice Number"] = order.invoice_number
             if order.estimated_delivery_date:
-                values["Estimated Delivery Date"] = _format_date(order.estimated_delivery_date)
+                values["Estimated Delivery Date"] = _format_date(
+                    order.estimated_delivery_date, self._language
+                )
         return values
 
     def _response_values(
@@ -310,7 +335,7 @@ class TicketBuilder:
         )
         needs_invoice = "{{Invoice Number}}" in row.instruction
         order = self._pick_order(row.intent, needs_invoice=needs_invoice) if needs_order else None
-        customer = self._customers[order.customer_id] if order else rng.choice(self._en_customers)
+        customer = self._customers[order.customer_id] if order else rng.choice(self._pool_customers)
 
         signals: set[UrgencySignal] = set()
         if row.is_offensive:
@@ -340,35 +365,100 @@ class TicketBuilder:
 
         template = _join(parts)
         values = self._values(customer, order)
-        body, used = fill_placeholders(template, values)
+        channel = rng.choices(list(Channel), weights=(5, 3, 2))[0]
+        return self._materialize(
+            ticket_id=ticket_id,
+            template=template,
+            values=values,
+            intent=row.intent,
+            signals=signals,
+            customer=customer,
+            order=order,
+            created_at=self._created_at(order, late_after),
+            channel=channel,
+            source=TicketSource(row_index=row.row_index, flags=row.flags),
+            reference_response=fill_response(
+                row.response, self._response_values(values, customer, order)
+            ),
+        )
 
+    def _materialize(
+        self,
+        *,
+        ticket_id: str,
+        template: str,
+        values: Mapping[str, str],
+        intent: Intent,
+        signals: set[UrgencySignal],
+        customer: CustomerRecord,
+        order: OrderRecord | None,
+        created_at: datetime,
+        channel: Channel,
+        source: TicketSource,
+        reference_response: str | None,
+    ) -> TicketRecord:
+        body, used = fill_placeholders(template, values)
         pii: list[PiiSpan] = []
         for key in used:
             if key in PII_PLACEHOLDERS:
                 span = PiiSpan(type=PII_PLACEHOLDERS[key], value=values[key])
                 if span not in pii:
                     pii.append(span)
-
-        channel = rng.choices(list(Channel), weights=(5, 3, 2))[0]
         return TicketRecord(
             ticket_id=ticket_id,
-            created_at=self._created_at(order, late_after),
+            created_at=created_at,
             channel=channel,
-            language=Language.EN,
+            language=self._language,
             customer_ref=customer.customer_ref,
             customer_email=customer.email,
             order_number=order.order_number if order else None,
             template=template,
             body=body,
             labels=TicketLabels(
-                category=INTENT_CATEGORY[row.intent],
-                intent=row.intent,
-                urgency=compute_urgency(row.intent, frozenset(signals)),
+                category=INTENT_CATEGORY[intent],
+                intent=intent,
+                urgency=compute_urgency(intent, frozenset(signals)),
                 urgency_signals=sorted(signals),
                 pii=pii,
             ),
-            source=TicketSource(row_index=row.row_index, flags=row.flags),
-            reference_response=fill_response(
-                row.response, self._response_values(values, customer, order)
+            source=source,
+            reference_response=reference_response,
+        )
+
+    def build_translation(
+        self, original: TicketRecord, template: str, ticket_id: str
+    ) -> TicketRecord | None:
+        """Re-materialise a translated template for this builder's language.
+
+        The ticket keeps the original's intent, signals and cues (they are in the template),
+        but is linked to a customer and order of the target language whose state fits it.
+        Returns None when no fitting order exists (e.g. a late-order cue with no late order).
+        """
+        intent = original.labels.intent
+        signals = set(original.labels.urgency_signals)
+        late = UrgencySignal.LATE_ORDER in signals
+        order: OrderRecord | None = None
+        if late:
+            if not self._late:
+                return None
+            order = self._rng.choice(self._late)
+        elif original.order_number is not None:
+            order = self._pick_order(intent, needs_invoice="{{Invoice Number}}" in template)
+        customer = (
+            self._customers[order.customer_id] if order else self._rng.choice(self._pool_customers)
+        )
+        return self._materialize(
+            ticket_id=ticket_id,
+            template=template,
+            values=self._values(customer, order),
+            intent=intent,
+            signals=signals,
+            customer=customer,
+            order=order,
+            created_at=self._created_at(
+                order, order.estimated_delivery_date if late and order else None
             ),
+            channel=original.channel,
+            source=original.source,
+            reference_response=None,
         )
