@@ -1,0 +1,47 @@
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+BACKEND := backend
+UV := uv run --directory $(BACKEND)
+
+.PHONY: help install hooks db-up db-down db-reset run lint format typecheck test test-integration check
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+install: ## Install backend dependencies (creates backend/.venv)
+	uv sync --directory $(BACKEND)
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
+
+hooks: ## Install git pre-commit hooks (needs `git init` first)
+	$(UV) pre-commit install
+
+db-up: ## Start Postgres + pgvector and wait until healthy
+	docker compose up -d --wait postgres
+
+db-down: ## Stop local services (data is kept)
+	docker compose down
+
+db-reset: ## Stop local services and DELETE the database volume
+	docker compose down -v
+
+run: ## Run the API with auto-reload on http://localhost:8000
+	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log
+
+format: ## Auto-format and auto-fix lint issues
+	$(UV) ruff format .
+	$(UV) ruff check --fix .
+
+lint: ## Check formatting and lint rules
+	$(UV) ruff format --check .
+	$(UV) ruff check .
+
+typecheck: ## Static type checking (mypy --strict)
+	$(UV) mypy
+
+test: ## Unit tests with coverage
+	$(UV) pytest -m "not integration" --cov --cov-report=term-missing
+
+test-integration: ## Integration tests (needs Docker)
+	$(UV) pytest -m integration
+
+check: lint typecheck test ## Everything CI runs, except integration tests

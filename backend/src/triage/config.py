@@ -1,0 +1,88 @@
+"""Application settings, loaded from environment variables prefixed with ``TRIAGE_``.
+
+In local development the repository-root ``.env`` file is read as well. In deployed
+environments the variables come from Kubernetes (ConfigMap + Secret Manager).
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+# backend/src/triage/config.py -> repository root is three levels above `triage/`.
+_REPO_ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+LOCAL_DEFAULT_DB_PASSWORD = "triage-local-only"  # noqa: S105 - documented dev-only default
+
+
+class Environment(StrEnum):
+    LOCAL = "local"
+    TEST = "test"
+    STAGING = "staging"
+    PRODUCTION = "production"
+
+
+class LogFormat(StrEnum):
+    CONSOLE = "console"
+    JSON = "json"
+
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="TRIAGE_",
+        env_file=_REPO_ROOT_ENV_FILE,
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+    )
+
+    environment: Environment = Environment.LOCAL
+    log_level: LogLevel = "INFO"
+    log_format: LogFormat = LogFormat.CONSOLE
+
+    db_host: str = "localhost"
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_user: str = "triage"
+    db_password: SecretStr = SecretStr(LOCAL_DEFAULT_DB_PASSWORD)
+    db_name: str = "triage"
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    db_pool_timeout_s: float = Field(default=10.0, gt=0)
+
+    readiness_timeout_s: float = Field(default=2.0, gt=0)
+
+    @property
+    def is_deployed(self) -> bool:
+        return self.environment in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def database_url(self) -> URL:
+        """Async SQLAlchemy URL. Its ``repr``/``str`` mask the password."""
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+    @model_validator(mode="after")
+    def _reject_dev_secrets_when_deployed(self) -> Self:
+        if self.is_deployed and self.db_password.get_secret_value() == LOCAL_DEFAULT_DB_PASSWORD:
+            msg = "TRIAGE_DB_PASSWORD must be set explicitly outside local/test environments"
+            raise ValueError(msg)
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process-wide settings. Tests should build ``Settings(...)`` directly instead."""
+    return Settings()

@@ -1,0 +1,23 @@
+# Local development stack. Services are added step by step (worker, frontend, ...).
+name: triage
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${TRIAGE_DB_USER:-triage}
+      POSTGRES_PASSWORD: ${TRIAGE_DB_PASSWORD:-triage-local-only}
+      POSTGRES_DB: ${TRIAGE_DB_NAME:-triage}
+    ports:
+      - "${TRIAGE_DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
