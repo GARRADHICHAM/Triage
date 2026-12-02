@@ -22,6 +22,9 @@ dependencies = [
     "en-core-web-md",
     "fr-core-news-md",
     "scikit-learn>=1.5",
+    "langgraph>=0.2",
+    "langgraph-checkpoint-postgres>=2.0",
+    "psycopg[binary,pool]>=3.2",
 ]
 
 [project.scripts]

@@ -6,13 +6,14 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 6 of 13 — classification and routing. Architecture decisions:
+**Status:** step 7 of 13 — LangGraph agent with human review. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
 [ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer),
 [ADR 0005](docs/adr/0005-guardrails.md) (guardrails),
-[ADR 0006](docs/adr/0006-classification-cascade.md) (classification).
+[ADR 0006](docs/adr/0006-classification-cascade.md) (classification),
+[ADR 0007](docs/adr/0007-agent-workflow.md) (agent).
 
 ## Repository layout
 
@@ -41,6 +42,8 @@ make data-translate   # build the French golden set (translation with Gemini)
 make eval-guardrails  # PII leaks + injection / out-of-scope screening
 make model-train      # train the TF-IDF baseline, tune the cascade threshold
 make eval-classification # baseline vs. LLM vs. cascade (intent, urgency, team, cost)
+make agent-setup      # create the LangGraph checkpoint tables
+make eval-agent       # end-to-end agent run up to human review on a golden sample
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -93,6 +96,21 @@ is confident and knows the language; otherwise a fast-tier LLM does. Intent → 
 team, urgency → priority. On the golden sets the cascade reaches 98.4% intent and 100% team
 accuracy at $0.10 per 1,000 tickets, 3× cheaper than the LLM alone:
 [docs/evaluation/classification.md](docs/evaluation/classification.md).
+
+## Agent
+
+A LangGraph workflow: guardrails → classification → context (policies retrieved with an
+intent-prefixed query, the customer's own orders, read-only) → draft in the customer's
+language → grounding check (one revision) → **pause for human review** (`interrupt`,
+state checkpointed in Postgres) → send. Try it:
+
+```bash
+uv run --directory backend triage agent run TCK-012338        # drafts, then waits
+uv run --directory backend triage agent review TCK-012338 --action approve
+```
+
+On 54 golden tickets: 100% routed right, 100% grounded after the revision loop, 100% in the
+customer's language, $0.0027 and 7 s (p50) per ticket: [docs/evaluation/agent.md](docs/evaluation/agent.md).
 
 ## API conventions
 

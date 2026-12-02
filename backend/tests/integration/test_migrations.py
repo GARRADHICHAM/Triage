@@ -9,6 +9,7 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from triage.db.external import include_name
 from triage.db.models import Base
 
 pytestmark = pytest.mark.integration
@@ -18,7 +19,8 @@ APP_TABLES = {"customers", "products", "orders", "order_items", "refunds"}
 
 def _schema_drift(connection: Connection) -> list[object]:
     context = MigrationContext.configure(
-        connection, opts={"compare_type": True, "compare_server_default": True}
+        connection,
+        opts={"compare_type": True, "compare_server_default": True, "include_name": include_name},
     )
     diff: list[object] = compare_metadata(context, Base.metadata)
     return diff

@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification run lint format typecheck test test-integration check
+.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -58,6 +58,12 @@ model-train: ## Train the TF-IDF baseline and tune the cascade threshold (dev sp
 
 eval-classification: ## Baseline vs. LLM vs. cascade; report in docs/evaluation/classification.md
 	$(UV) triage eval classification --output ../docs/evaluation/classification.md
+
+agent-setup: ## Create the LangGraph checkpoint tables in Postgres (idempotent)
+	$(UV) triage agent setup
+
+eval-agent: ## End-to-end agent run up to review on a golden sample; docs/evaluation/agent.md
+	$(UV) triage eval agent --output ../docs/evaluation/agent.md
 
 run: ## Run the API with auto-reload on http://localhost:8000
 	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log

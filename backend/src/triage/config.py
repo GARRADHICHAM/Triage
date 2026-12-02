@@ -4,6 +4,7 @@ In local development the repository-root ``.env`` file is read as well. In deplo
 environments the variables come from Kubernetes (ConfigMap + Secret Manager).
 """
 
+from datetime import UTC, datetime
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -84,6 +85,10 @@ class Settings(BaseSettings):
         default=["gemini/gemini-pro-latest", "gemini/gemini-3.8-flash"], min_length=1
     )
 
+    # Freeze "now" (ISO datetime). The synthetic back office is anchored at the dataset's
+    # reference time, so local demos and evaluations set it; production leaves it empty.
+    frozen_now: datetime | None = None
+
     # Weight of the full-text ranking in hybrid search (vector = 1.0). Tuned on the dev split
     # (docs/evaluation/retrieval.md): any positive weight lowered MRR on these noisy tickets,
     # so full-text only breaks ties by default.
@@ -92,6 +97,13 @@ class Settings(BaseSettings):
     # Reasoning ("thinking") budget per tier. Measured on gemini-3.8-flash: "low" removes
     # ~270 reasoning tokens per short task with the same answer; the judge keeps the default.
     llm_reasoning_effort: dict[str, str] = Field(default={"smart": "low"})
+
+    # Send the JSON schema to the provider (constrained decoding) per tier. Measured on the
+    # drafting prompt: gemini-3.8-flash took 66 s with the schema vs 6 s without, for the same
+    # valid JSON; flash-lite is fast either way. Output is always validated with Pydantic.
+    llm_native_schema: dict[str, bool] = Field(
+        default={"fast": True, "smart": False, "strong": False}
+    )
 
     # Langfuse tracing is enabled only when both keys are set.
     langfuse_public_key: str | None = None
@@ -122,6 +134,21 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_key_means_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+    def now(self) -> datetime:
+        return self.frozen_now or datetime.now(UTC)
+
+    @property
+    def psycopg_dsn(self) -> str:
+        """libpq URL for psycopg (used by the LangGraph checkpointer). Contains the password."""
+        return URL.create(
+            drivername="postgresql",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        ).render_as_string(hide_password=False)
 
     @model_validator(mode="after")
     def _reject_dev_secrets_when_deployed(self) -> Self:

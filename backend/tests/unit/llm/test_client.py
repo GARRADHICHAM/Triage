@@ -182,3 +182,14 @@ def test_langfuse_is_enabled_only_with_both_keys(monkeypatch: pytest.MonkeyPatch
     )
     assert litellm.success_callback == ["langfuse"]
     assert litellm.failure_callback == ["langfuse"]
+
+
+async def test_native_schema_can_be_disabled_per_tier() -> None:
+    router = FakeRouter(['{"label": "x", "confidence": 1}'])
+    client = LlmClient(router, InMemoryUsageRecorder(), native_schema={"smart": False})
+
+    await client.complete_structured(ModelTier.SMART, USER, Verdict, purpose="draft")
+    await client.complete_structured(ModelTier.FAST, USER, Verdict, purpose="classify")
+
+    assert "response_format" not in router.calls[0]  # validated with Pydantic only
+    assert router.calls[1]["response_format"] is Verdict

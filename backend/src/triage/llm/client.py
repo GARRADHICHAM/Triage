@@ -118,7 +118,12 @@ def create_llm_client(settings: Settings, recorder: UsageRecorder) -> "LlmClient
         # LiteLLM callbacks are process-global; credentials are passed per call below.
         litellm.success_callback = ["langfuse"]
         litellm.failure_callback = ["langfuse"]
-    return LlmClient(create_router(settings), recorder, langfuse=langfuse)
+    return LlmClient(
+        create_router(settings),
+        recorder,
+        langfuse=langfuse,
+        native_schema=settings.llm_native_schema,
+    )
 
 
 def _strip_json_fences(text: str) -> str:
@@ -140,10 +145,13 @@ class LlmClient:
         recorder: UsageRecorder,
         *,
         langfuse: LangfuseConfig | None = None,
+        native_schema: Mapping[str, bool] | None = None,
     ) -> None:
         self._router = router
         self._recorder = recorder
         self._langfuse = langfuse
+        # tier -> send the JSON schema to the provider (default: yes)
+        self._native_schema = dict(native_schema or {})
 
     def _tracing_kwargs(
         self, tier: ModelTier, purpose: str, ticket_ref: str | None
@@ -244,8 +252,13 @@ class LlmClient:
         usages: list[LlmUsage] = []
         last_error = ""
         for attempt in range(1, max_attempts + 1):
+            native = self._native_schema.get(tier.value, True)
             completion = await self.complete(
-                tier, conversation, purpose=purpose, ticket_ref=ticket_ref, response_format=schema
+                tier,
+                conversation,
+                purpose=purpose,
+                ticket_ref=ticket_ref,
+                response_format=schema if native else None,
             )
             usages.append(completion.usage)
             try:

@@ -34,12 +34,14 @@ kb_app = typer.Typer(no_args_is_help=True, help="Knowledge base (RAG) indexing."
 eval_app = typer.Typer(no_args_is_help=True, help="Offline evaluations on the golden set.")
 llm_app = typer.Typer(no_args_is_help=True, help="LLM layer utilities.")
 model_app = typer.Typer(no_args_is_help=True, help="Classic (non-LLM) models.")
+agent_app = typer.Typer(no_args_is_help=True, help="Support agent (LangGraph).")
 app.add_typer(data_app, name="data")
 app.add_typer(db_app, name="db")
 app.add_typer(kb_app, name="kb")
 app.add_typer(eval_app, name="eval")
 app.add_typer(llm_app, name="llm")
 app.add_typer(model_app, name="model")
+app.add_typer(agent_app, name="agent")
 
 
 def _baseline_path(data_dir: Path) -> Path:
@@ -389,6 +391,163 @@ def eval_classification(
             f"({', '.join(sorted(lang.value for lang in model.languages))})",
             errors=errors,
         )
+
+    markdown = asyncio.run(_run())
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
+
+
+def _find_golden_ticket(data_dir: Path, ticket_ref: str) -> TicketRecord:
+    eval_dir = data_dir / "eval"
+    for name in (GOLDEN_FILENAME, GOLDEN_FR_FILENAME):
+        for ticket in read_jsonl(eval_dir / name, TicketRecord):
+            if ticket.ticket_id == ticket_ref:
+                return ticket
+    raise typer.BadParameter(f"{ticket_ref} is not in the golden sets")
+
+
+def _print_snapshot(snapshot: object) -> None:
+    import json as _json
+
+    from triage.agent.service import AgentSnapshot
+
+    assert isinstance(snapshot, AgentSnapshot)  # noqa: S101
+    if snapshot.awaiting_review and snapshot.review_payload:
+        typer.echo(_json.dumps(snapshot.review_payload, indent=2, ensure_ascii=False, default=str))
+        typer.echo(
+            f"\n-> awaiting review: triage agent review {snapshot.ticket_ref} --action approve"
+        )
+    else:
+        state = snapshot.state
+        typer.echo(f"status={state.get('status')} auto_resolved={state.get('auto_resolved')}")
+        typer.echo(state.get("final_reply") or "(no reply sent)")
+
+
+@agent_app.command("setup")
+def agent_setup() -> None:
+    """Create the LangGraph checkpoint tables (idempotent)."""
+    from triage.agent.service import postgres_checkpointer
+
+    async def _run() -> None:
+        async with postgres_checkpointer(get_settings()):
+            pass
+
+    asyncio.run(_run())
+    typer.echo("Checkpointer tables ready.")
+
+
+@agent_app.command("run")
+def agent_run(
+    ticket_ref: Annotated[str, typer.Argument(help="A golden ticket, e.g. TCK-012338")],
+) -> None:
+    """Run the agent on a golden ticket up to the human review (state saved in Postgres)."""
+    from triage.agent.factory import build_agent_deps
+    from triage.agent.service import AgentService, TicketInput, postgres_checkpointer
+    from triage.llm.usage import DbUsageRecorder
+
+    settings = get_settings()
+    ticket = _find_golden_ticket(settings.data_dir, ticket_ref)
+
+    async def _run() -> None:
+        engine = create_db_engine(settings)
+        try:
+            recorder = DbUsageRecorder(create_session_factory(engine))
+            async with postgres_checkpointer(settings) as saver:
+                service = AgentService.create(build_agent_deps(settings, engine, recorder), saver)
+                snapshot = await service.start(
+                    TicketInput(
+                        ticket.ticket_id,
+                        ticket.body,
+                        Language(ticket.language),
+                        ticket.customer_ref,
+                    )
+                )
+        finally:
+            await engine.dispose()
+        _print_snapshot(snapshot)
+
+    asyncio.run(_run())
+
+
+@agent_app.command("review")
+def agent_review(
+    ticket_ref: str,
+    action: Annotated[str, typer.Option(help="approve | edit | reject")],
+    reviewer: Annotated[str, typer.Option()] = "cli-reviewer",
+    reply: Annotated[str | None, typer.Option(help="Final text, required for edit")] = None,
+) -> None:
+    """Resume a ticket waiting for review (possibly started hours earlier)."""
+    from triage.agent.factory import build_agent_deps
+    from triage.agent.graph import ReviewDecision
+    from triage.agent.service import AgentService, postgres_checkpointer
+    from triage.llm.usage import DbUsageRecorder
+
+    settings = get_settings()
+    decision = ReviewDecision.model_validate(
+        {"action": action, "reviewer": reviewer, "reply": reply}
+    )
+
+    async def _run() -> None:
+        engine = create_db_engine(settings)
+        try:
+            recorder = DbUsageRecorder(create_session_factory(engine))
+            async with postgres_checkpointer(settings) as saver:
+                service = AgentService.create(build_agent_deps(settings, engine, recorder), saver)
+                snapshot = await service.review(ticket_ref, decision)
+        finally:
+            await engine.dispose()
+        _print_snapshot(snapshot)
+
+    asyncio.run(_run())
+
+
+@eval_app.command("agent")
+def eval_agent(
+    per_intent: Annotated[int, typer.Option(min=1, max=6)] = 1,
+    concurrency: Annotated[int, typer.Option(min=1, max=16)] = 4,
+    output: Annotated[Path | None, typer.Option(help="Write the Markdown report here.")] = None,
+) -> None:
+    """Run the agent up to review on N golden tickets per intent and language."""
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from triage.agent.factory import build_agent_deps
+    from triage.agent.service import AgentService
+    from triage.evaluation.agent import evaluate_agent
+    from triage.evaluation.agent import render_markdown as render_agent
+
+    settings = get_settings()
+    eval_dir = settings.data_dir / "eval"
+    tickets = [
+        *select_sources(
+            read_jsonl(eval_dir / GOLDEN_FILENAME, TicketRecord), per_intent=per_intent, seed=1
+        ),
+        *select_sources(
+            read_jsonl(eval_dir / GOLDEN_FR_FILENAME, TicketRecord), per_intent=per_intent, seed=1
+        ),
+    ]
+    relevant = relevance_from_kb(load_knowledge_base(settings.data_dir / "kb"))
+
+    async def _run() -> str:
+        engine = create_db_engine(settings)
+        memory = InMemoryUsageRecorder()
+        try:
+            deps = build_agent_deps(settings, engine, memory)
+            results = await evaluate_agent(
+                lambda: AgentService.create(deps, InMemorySaver()),
+                memory,
+                tickets,
+                relevant,
+                concurrency=concurrency,
+            )
+        finally:
+            await engine.dispose()
+        models = (
+            f"fast={settings.llm_fast_models[0]}, smart={settings.llm_smart_models[0]} "
+            f"(reasoning {settings.llm_reasoning_effort.get('smart', 'default')})"
+        )
+        return render_agent(results, models=models)
 
     markdown = asyncio.run(_run())
     if output is not None:
