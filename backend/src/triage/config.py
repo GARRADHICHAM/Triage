@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -59,8 +59,17 @@ class Settings(BaseSettings):
 
     readiness_timeout_s: float = Field(default=2.0, gt=0)
 
-    # raw/ (downloads) and generated/ are git-ignored; eval/ is committed.
+    # raw/ (downloads) and generated/ are git-ignored; eval/ and kb/ are committed.
     data_dir: Path = _REPO_ROOT / "data"
+
+    # Gemini (via LiteLLM). The key is passed explicitly to each call, never exported to
+    # the process environment. `GEMINI_API_KEY` is accepted as the conventional name.
+    gemini_api_key: SecretStr | None = Field(  # type: ignore[pydantic-alias]  # optional field
+        default=None, validation_alias=AliasChoices("TRIAGE_GEMINI_API_KEY", "GEMINI_API_KEY")
+    )
+    embedding_model: str = "gemini/gemini-embedding-2"
+    llm_timeout_s: float = Field(default=30.0, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
 
     @property
     def is_deployed(self) -> bool:
@@ -77,6 +86,11 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _empty_key_means_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")
     def _reject_dev_secrets_when_deployed(self) -> Self:

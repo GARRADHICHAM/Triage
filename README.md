@@ -6,15 +6,16 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 2 of 13 — data. Architecture decisions:
+**Status:** step 3 of 13 — bilingual RAG. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
-[ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset).
+[ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
+[ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval).
 
 ## Repository layout
 
 ```
 backend/     Python service (FastAPI API, worker, agent) — uv, ruff, mypy --strict, pytest
-data/        eval/ (committed golden set); raw/ and generated/ are rebuilt by `make data`
+data/        kb/ (policy documents EN/FR), eval/ (golden set); raw/ + generated/ rebuilt by `make data`
 frontend/    Next.js review queue & dashboard (later step)
 deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP (later step)
 docs/        Architecture decision records, evaluation, runbook
@@ -30,6 +31,8 @@ make db-up            # Postgres 16 + pgvector, waits until healthy
 make db-migrate       # apply Alembic migrations
 make data             # download the pinned Bitext dataset + build labelled tickets
 make db-seed          # load the synthetic back office (customers, orders, refunds)
+make kb-ingest        # embed + index the knowledge base (needs GEMINI_API_KEY in .env)
+make eval-retrieval   # hit@k / MRR of vector, keyword and hybrid search on the golden set
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -48,6 +51,15 @@ Support tickets come from the public [Bitext dataset](https://huggingface.co/dat
 6,000 orders with realistic lifecycles (late shipments, returns, refunds). Each ticket
 carries ground truth for every stage: category, intent, urgency, the order it is about,
 and the exact personal data it contains. See [data/eval/README.md](data/eval/README.md).
+
+## Retrieval (RAG)
+
+28 policy documents (14 per language) are chunked by section and indexed in Postgres with
+both a pgvector embedding (Gemini, 768-d, HNSW) and a language-aware full-text vector.
+Search fuses the two rankings with Reciprocal Rank Fusion and stays in the ticket's
+language. Results: [docs/evaluation](docs/evaluation/).
+
+Without an API key, every command accepts `--embedder hashing` (offline, not semantic).
 
 ## API conventions
 

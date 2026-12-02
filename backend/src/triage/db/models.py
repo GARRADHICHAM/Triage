@@ -13,9 +13,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     Enum,
@@ -25,12 +27,16 @@ from sqlalchemy import (
     MetaData,
     Numeric,
     String,
+    Text,
+    UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from triage.domain.commerce import OrderStatus, ProductCategory, RefundStatus, ShippingMethod
 from triage.domain.taxonomy import Language
+from triage.rag.constants import EMBEDDING_DIMENSIONS
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -167,3 +173,62 @@ class Refund(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     order: Mapped[Order] = relationship(back_populates="refunds")
+
+
+# --------------------------------------------------------------------------- knowledge base
+
+# Full-text search must stem with the chunk's own language. Generated columns need an
+# immutable expression: to_tsvector(regconfig, text) with constant configs qualifies.
+_TSVECTOR_EXPRESSION = (
+    "to_tsvector(CASE WHEN language = 'fr' THEN 'french'::regconfig "
+    "ELSE 'english'::regconfig END, heading || ' ' || content)"
+)
+
+
+class KbDocumentRow(Base):
+    __tablename__ = "kb_documents"
+    __table_args__ = (UniqueConstraint("doc_id", "language"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    doc_id: Mapped[str] = mapped_column(String(64))
+    language: Mapped[Language] = mapped_column(_str_enum(Language, "language"))
+    title: Mapped[str] = mapped_column(String(200))
+    intents: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    # embedder model id + chunker version: a change forces re-indexing
+    index_version: Mapped[str] = mapped_column(String(120))
+    indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    chunks: Mapped[list["KbChunkRow"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class KbChunkRow(Base):
+    __tablename__ = "kb_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index"),
+        Index(
+            "ix_kb_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        Index("ix_kb_chunks_search_vector", "search_vector", postgresql_using="gin"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("kb_documents.id", ondelete="CASCADE"), index=True
+    )
+    chunk_index: Mapped[int]
+    language: Mapped[Language] = mapped_column(_str_enum(Language, "language"), index=True)
+    heading: Mapped[str] = mapped_column(String(300))
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(_TSVECTOR_EXPRESSION, persisted=True)
+    )
+
+    document: Mapped[KbDocumentRow] = relationship(back_populates="chunks")

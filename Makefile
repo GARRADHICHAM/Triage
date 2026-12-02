@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data run lint format typecheck test test-integration check
+.PHONY: help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -37,6 +37,12 @@ data-build: ## Build labelled tickets: data/generated (train/test) + data/eval (
 	$(UV) triage data build
 
 data: data-download data-build ## Download + build the dataset
+
+kb-ingest: ## Embed and index the knowledge base (data/kb) into Postgres (needs GEMINI_API_KEY)
+	$(UV) triage kb ingest
+
+eval-retrieval: ## Evaluate retrieval on the golden set; report in docs/evaluation/retrieval.md
+	$(UV) triage eval retrieval --output ../docs/evaluation/retrieval.md
 
 run: ## Run the API with auto-reload on http://localhost:8000
 	$(UV) uvicorn triage.api.app:create_app --factory --reload --no-access-log
