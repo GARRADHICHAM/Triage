@@ -1,6 +1,7 @@
 """Command-line entry point: ``uv run triage --help``."""
 
 import asyncio
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -129,25 +130,49 @@ def kb_ingest(embedder: EmbedderOption = EmbedderKind.GEMINI) -> None:
     asyncio.run(_run())
 
 
+class EvalSplit(StrEnum):
+    GOLDEN = "golden"  # report numbers on this one
+    GOLDEN_FR = "golden-fr"  # French golden set (make data-translate)
+    DEV = "dev"  # tune parameters on this one (6 tickets per intent from the test split)
+
+
+def _eval_tickets(split: EvalSplit, data_dir: Path) -> tuple[list[TicketRecord], str]:
+    if split is EvalSplit.GOLDEN:
+        return read_jsonl(data_dir / "eval" / GOLDEN_FILENAME, TicketRecord), GOLDEN_FILENAME
+    if split is EvalSplit.GOLDEN_FR:
+        path = data_dir / "eval" / GOLDEN_FR_FILENAME
+        return read_jsonl(path, TicketRecord), GOLDEN_FR_FILENAME
+    test = read_jsonl(data_dir / "generated" / "tickets_test.jsonl", TicketRecord)
+    # Different seed from the French set's selection: dev and FR sources rarely overlap.
+    return select_sources(test, per_intent=6, seed=7), "dev sample of tickets_test.jsonl"
+
+
 @eval_app.command("retrieval")
 def eval_retrieval(
     embedder: EmbedderOption = EmbedderKind.GEMINI,
+    split: Annotated[
+        EvalSplit, typer.Option(help="golden to report, dev to tune.")
+    ] = EvalSplit.GOLDEN,
+    keyword_weight: Annotated[float, typer.Option(min=0.0, max=2.0)] | None = None,
     output: Annotated[Path | None, typer.Option(help="Write the Markdown report here.")] = None,
 ) -> None:
-    """Hit@k / MRR of vector, keyword and hybrid search on the golden set (run kb ingest first)."""
+    """Hit@k / MRR of vector, keyword and hybrid search (run kb ingest first)."""
     settings = get_settings()
-    tickets = read_jsonl(settings.data_dir / "eval" / GOLDEN_FILENAME, TicketRecord)
+    tickets, dataset = _eval_tickets(split, settings.data_dir)
     relevant = relevance_from_kb(load_knowledge_base(settings.data_dir / "kb"))
+    weight = settings.rag_keyword_weight if keyword_weight is None else keyword_weight
 
     async def _run() -> str:
         engine = create_db_engine(settings)
         try:
             emb = build_embedder(embedder, settings)
-            retriever = HybridRetriever(create_session_factory(engine), emb)
+            retriever = HybridRetriever(create_session_factory(engine), emb, keyword_weight=weight)
             report = await evaluate_retrieval(retriever, emb, tickets, relevant)
         finally:
             await engine.dispose()
-        return render_markdown(report, dataset=f"{GOLDEN_FILENAME} ({len(tickets)} tickets)")
+        return render_markdown(
+            report, dataset=f"{dataset} ({len(tickets)} tickets), hybrid keyword weight {weight}"
+        )
 
     markdown = asyncio.run(_run())
     if output is not None:
@@ -204,7 +229,6 @@ def llm_check() -> None:
                 tier,
                 [{"role": "user", "content": "Reply with the single word: OK"}],
                 purpose="health_check",
-                max_tokens=16,
             )
             u = completion.usage
             typer.echo(

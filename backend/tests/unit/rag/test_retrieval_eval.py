@@ -117,3 +117,19 @@ async def test_evaluate_retrieval_metrics_and_report() -> None:
     markdown = render_markdown(report, dataset="test")
     assert "| hybrid | 2 | 50.0% | 50.0% | 100.0% | 0.625 |" in markdown
     assert "`T2` **track_refund**" in markdown
+
+
+def test_weighted_rrf_fusion() -> None:
+    from triage.rag.embeddings import HashingEmbedder as _Embedder
+    from triage.rag.retrieval import HybridRetriever
+
+    def fuse(weight: float) -> dict[int, float]:
+        retriever = HybridRetriever(None, _Embedder(), rrf_k=60, keyword_weight=weight)  # type: ignore[arg-type]
+        return retriever._fuse(([1, 2], 1.0), ([2, 3], weight))
+
+    equal = fuse(1.0)
+    assert equal[2] > equal[1] > equal[3]  # in both rankings beats rank 1 in one
+
+    vector_only = fuse(0.0)
+    assert vector_only[1] > vector_only[2] > vector_only[3]  # vector order wins
+    assert 3 in vector_only  # keyword-only hits are kept, ranked last (tie-breaker)

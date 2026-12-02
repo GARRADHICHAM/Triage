@@ -62,6 +62,14 @@ def configure_logging(level: LogLevel, fmt: LogFormat) -> None:
     # Request lines are emitted by our middleware (with request_id and duration).
     logging.getLogger("uvicorn.access").disabled = True
 
+    # LiteLLM logs every call at INFO through its own handlers (duplicates, raw lines);
+    # our LLM client already logs each call with tier, purpose, tokens and latency.
+    for name in ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy"):
+        litellm_logger = logging.getLogger(name)
+        litellm_logger.handlers.clear()
+        litellm_logger.propagate = True
+        litellm_logger.setLevel(max(logging.WARNING, logging.getLevelName(level)))
+
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     logger: structlog.stdlib.BoundLogger = structlog.stdlib.get_logger(name)

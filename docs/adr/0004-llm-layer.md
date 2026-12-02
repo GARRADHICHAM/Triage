@@ -42,6 +42,14 @@ or model deprecations must not take the service down, and outputs that drive cod
 ## Consequences
 
 - Swapping a model, a provider or adding a fallback is a configuration change.
+- **Findings from the first live run** (`make llm-check`):
+  - recent Gemini models reject `temperature`: one unsupported parameter failed a whole
+    chain. Sampling parameters are now sent only when a caller asks, and deployments use
+    `drop_params` so a fallback with fewer capabilities ignores them instead of failing;
+  - the fallback worked as designed (`3.5-flash-lite` → `3.1-flash-lite` during that bug);
+  - `gemini-3.8-flash` is a reasoning model: ~270 reasoning tokens for a one-word answer.
+    `reasoning_effort="low"` (configurable per tier) removes them with the same answer;
+  - `gemini-pro-latest` currently resolves to `gemini-3.1-pro-preview` (recorded per call).
 - Every ticket's cost is auditable call by call; the dashboard aggregates `llm_calls`.
 - Tests use a scripted router: the whole layer is tested without network or key.
 - The Langfuse integration is wired through LiteLLM's callback but has not been exercised

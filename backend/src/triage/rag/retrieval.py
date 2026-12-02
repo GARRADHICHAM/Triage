@@ -5,7 +5,9 @@ while full-text search nails exact terms that embeddings blur (an order or invoi
 number, "3-D Secure", "Chronopost"). Reciprocal Rank Fusion combines the two rankings
 without having to calibrate their incompatible scores:
 
-    score(chunk) = sum over rankings of 1 / (rrf_k + rank)
+    score(chunk) = sum over rankings of weight / (rrf_k + rank)
+
+The keyword weight is tuned on a dev sample (never on the golden set), see ADR 0003.
 
 Results are always restricted to the ticket's language.
 """
@@ -77,11 +79,13 @@ class HybridRetriever:
         *,
         candidates: int = 20,
         rrf_k: int = 60,
+        keyword_weight: float = 1.0,
     ) -> None:
         self._session_factory = session_factory
         self._embedder = embedder
         self._candidates = candidates
         self._rrf_k = rrf_k
+        self._keyword_weight = keyword_weight
 
     async def search(
         self,
@@ -101,7 +105,7 @@ class HybridRetriever:
             if mode in (SearchMode.HYBRID, SearchMode.KEYWORD):
                 keyword_ids = await self._keyword_candidates(session, query, language)
 
-            scores = self._fuse(vector_ids, keyword_ids)
+            scores = self._fuse((vector_ids, 1.0), (keyword_ids, self._keyword_weight))
             ranked = sorted(scores, key=lambda cid: (-scores[cid], cid))[:top_k]
             details = await self._load(session, ranked)
 
@@ -121,11 +125,13 @@ class HybridRetriever:
             for cid in ranked
         ]
 
-    def _fuse(self, *rankings: list[int]) -> dict[int, float]:
+    def _fuse(self, *rankings: tuple[list[int], float]) -> dict[int, float]:
+        """Weighted RRF. A zero-weight ranking still breaks ties (tiny epsilon weight)."""
         scores: dict[int, float] = {}
-        for ranking in rankings:
+        for ranking, weight in rankings:
+            effective = weight if weight > 0 else 1e-6
             for rank, chunk_id in enumerate(ranking, start=1):
-                scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (self._rrf_k + rank)
+                scores[chunk_id] = scores.get(chunk_id, 0.0) + effective / (self._rrf_k + rank)
         return scores
 
     async def _vector_candidates(

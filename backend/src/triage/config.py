@@ -84,6 +84,15 @@ class Settings(BaseSettings):
         default=["gemini/gemini-pro-latest", "gemini/gemini-3.8-flash"], min_length=1
     )
 
+    # Weight of the full-text ranking in hybrid search (vector = 1.0). Tuned on the dev split
+    # (docs/evaluation/retrieval.md): any positive weight lowered MRR on these noisy tickets,
+    # so full-text only breaks ties by default.
+    rag_keyword_weight: float = Field(default=0.0, ge=0.0, le=2.0)
+
+    # Reasoning ("thinking") budget per tier. Measured on gemini-3.8-flash: "low" removes
+    # ~270 reasoning tokens per short task with the same answer; the judge keeps the default.
+    llm_reasoning_effort: dict[str, str] = Field(default={"smart": "low"})
+
     # Langfuse tracing is enabled only when both keys are set.
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None

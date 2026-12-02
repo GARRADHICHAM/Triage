@@ -46,7 +46,7 @@ async def test_complete_routes_by_tier_and_records_usage() -> None:
 
     assert completion.text == "Hi!"
     assert router.calls[0]["model"] == "fast"
-    assert router.calls[0]["temperature"] == 0.0
+    assert "temperature" not in router.calls[0]  # only sent when explicitly requested
     assert "metadata" not in router.calls[0]  # no tracing configured
     usage = recorder.records[0]
     assert (usage.tier, usage.purpose, usage.ticket_ref) == (ModelTier.FAST, "classify", "TCK-1")
@@ -158,6 +158,11 @@ def test_tier_deployments_build_fallback_chains() -> None:
         {"strong": ["strong-fallback-1", "strong-fallback-2"]},
     ]
     assert {d["litellm_params"]["api_key"] for d in model_list} == {"k-123"}
+    assert all(d["litellm_params"]["drop_params"] for d in model_list)
+    efforts = {d["model_name"]: d["litellm_params"].get("reasoning_effort") for d in model_list}
+    assert efforts["smart"] == "low"  # default: smart tier thinks briefly
+    assert efforts["fast"] is None
+    assert efforts["strong-fallback-2"] is None
 
 
 def test_router_requires_an_api_key() -> None:

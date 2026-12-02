@@ -5,9 +5,15 @@
 | `golden_en.jsonl` | 162 English tickets (6 per intent × 27 intents) used to evaluate classification, routing, guardrails and answers. Never used for training or few-shot examples. |
 | `dataset_manifest.json` | Inputs that produced this set (source commit + SHA-256, seed, reference time) and statistics. |
 
-`golden_fr.jsonl` (French, 3 tickets per intent) is produced by `make data-translate`: test-split
-templates translated with Gemini (placeholders preserved and verified), then filled with
-French customers' data. Translated tickets have no `reference_response`.
+`golden_fr.jsonl` (81 French tickets, 3 per intent) was produced by `make data-translate`:
+test-split templates translated with Gemini (`gemini-3.8-flash`; 81/81 kept their
+placeholders, cost $0.016), then filled with French customers' data. Translated tickets
+have no `reference_response`.
+
+It is a **curated** file: every translation was reviewed by hand and two were corrected
+(a typo "hujan" carried over as a word; "porter plainte", which means a *legal* complaint,
+replaced by "déposer une réclamation"). LLM output is not reproducible, so regenerating it
+requires a new review; do not overwrite it casually.
 
 ## How it is produced
 

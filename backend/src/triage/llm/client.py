@@ -67,7 +67,11 @@ class StructuredCompletion[T: BaseModel]:
 
 
 def tier_deployments(settings: Settings) -> tuple[list[dict[str, Any]], list[dict[str, list[str]]]]:
-    """Router model list + fallbacks: deployment ``fast`` falls back to ``fast-fallback-1``..."""
+    """Router model list + fallbacks: deployment ``fast`` falls back to ``fast-fallback-1``...
+
+    ``drop_params``: a parameter one model of the chain does not support is dropped for
+    that model instead of failing the call (models of a chain differ in capabilities).
+    """
     chains = {
         ModelTier.FAST: settings.llm_fast_models,
         ModelTier.SMART: settings.llm_smart_models,
@@ -78,13 +82,17 @@ def tier_deployments(settings: Settings) -> tuple[list[dict[str, Any]], list[dic
     fallbacks: list[dict[str, list[str]]] = []
     for tier, models in chains.items():
         names = [tier.value] + [f"{tier.value}-fallback-{i}" for i in range(1, len(models))]
+        params: dict[str, Any] = {"api_key": api_key, "drop_params": True}
+        if effort := settings.llm_reasoning_effort.get(tier.value):
+            params["reasoning_effort"] = effort
         for name, model in zip(names, models, strict=True):
-            model_list.append(
-                {"model_name": name, "litellm_params": {"model": model, "api_key": api_key}}
-            )
+            model_list.append({"model_name": name, "litellm_params": {"model": model, **params}})
         if len(names) > 1:
             fallbacks.append({names[0]: names[1:]})
     return model_list, fallbacks
+
+
+litellm.suppress_debug_info = True  # no "Give Feedback / Get Help" banners in our logs
 
 
 def create_router(settings: Settings) -> CompletionRouter:
@@ -159,11 +167,15 @@ class LlmClient:
         *,
         purpose: str,
         ticket_ref: str | None = None,
-        temperature: float = 0.0,
+        temperature: float | None = None,
         max_tokens: int | None = None,
         response_format: type[BaseModel] | None = None,
     ) -> Completion:
-        kwargs: dict[str, Any] = {"temperature": temperature}
+        # Sampling parameters are only sent when asked for: recent Gemini models reject
+        # `temperature`, and one unsupported parameter would fail the whole fallback chain.
+        kwargs: dict[str, Any] = {}
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
         if response_format is not None:

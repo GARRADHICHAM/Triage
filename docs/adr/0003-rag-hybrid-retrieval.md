@@ -37,7 +37,12 @@ carrier names) that pure semantic search handles poorly.
 ## Consequences
 
 - Retrieval quality is measured, not assumed, and the three modes can be compared on the
-  same tickets. The offline baseline (keyword 81.5% hit@3) is the floor Gemini must beat.
+  same tickets. With Gemini embeddings: hit@3 95.7% (EN) and 95.1% (FR), MRR@10 0.913 /
+  0.918, vs. 77.2% hit@3 for the offline baseline ([report](../evaluation/retrieval.md)).
+- **Amended after evaluation:** equal-weight fusion scored below vector search alone. The
+  keyword weight was tuned on a dev split (never the golden set): every positive weight
+  lowered MRR on these noisy tickets, so the default is 0 (full-text only breaks ties).
+  The hybrid path remains for cleaner, agent-reformulated queries.
 - Postgres full-text ranking has no IDF: in an OR query, a frequent word ("carrier") can
   outrank a rare decisive one ("Chronopost"). Hybrid fusion mitigates this; a dedicated
   BM25 engine would be the next step if keyword quality became the bottleneck.
