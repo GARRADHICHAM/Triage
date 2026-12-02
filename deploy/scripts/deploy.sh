@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Deploy (or update) Triage on the GKE cluster created by deploy/terraform.
 #
-#   IMAGE_TAG=<git sha> deploy/scripts/deploy.sh            # used by CI
-#   IMAGE_TAG=<git sha> BOOTSTRAP=1 deploy/scripts/deploy.sh  # first deploy: demo data
+#   IMAGE_TAG=<sha> BOOTSTRAP=1 deploy/scripts/deploy.sh   # first deploy, by an admin
+#   IMAGE_TAG=<sha> INSTALL_ESO=0 deploy/scripts/deploy.sh  # later deploys (what CI runs)
 #
-# Needs: gcloud (authenticated), kubectl, helm, terraform (state initialised), envsubst.
+# Values come from the environment when set (CI: repository variables), otherwise from
+# `terraform output` (needs the initialised state). Needs: gcloud, kubectl, envsubst, and
+# helm + cluster-admin rights when INSTALL_ESO=1 (it creates CRDs and RBAC).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,24 +17,27 @@ ESO_CHART_VERSION="2.14.0"
 out() { $TF output -raw "$1"; }
 export IMAGE_TAG
 export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
-export REGISTRY="$(out registry)"
-export CLUSTER_NAME="$(out cluster_name)"
-export CLUSTER_LOCATION="$(out cluster_location)"
-export DB_PRIVATE_IP="$(out db_private_ip)"
-export APP_SERVICE_ACCOUNT="$(out app_service_account)"
-export INGRESS_IP_NAME="$(out ingress_ip_name)"
+export REGISTRY="${REGISTRY:-$(out registry)}"
+export CLUSTER_NAME="${CLUSTER_NAME:-$(out cluster_name)}"
+export CLUSTER_LOCATION="${CLUSTER_LOCATION:-$(out cluster_location)}"
+export DB_PRIVATE_IP="${DB_PRIVATE_IP:-$(out db_private_ip)}"
+export APP_SERVICE_ACCOUNT="${APP_SERVICE_ACCOUNT:-$(out app_service_account)}"
+export INGRESS_IP_NAME="${INGRESS_IP_NAME:-$(out ingress_ip_name)}"
 # Without a domain of your own, sslip.io resolves <ip>.sslip.io to <ip>: enough for the
 # Google-managed certificate.
 export DOMAIN="${DOMAIN:-$(out ingress_ip).sslip.io}"
 
 gcloud container clusters get-credentials "$CLUSTER_NAME" --location "$CLUSTER_LOCATION" --dns-endpoint
 
-echo "--> External Secrets Operator $ESO_CHART_VERSION"
-helm repo add external-secrets https://charts.external-secrets.io >/dev/null 2>&1 || true
-helm upgrade --install external-secrets external-secrets/external-secrets \
-  --namespace external-secrets --create-namespace \
-  --version "$ESO_CHART_VERSION" --wait
+if [[ "${INSTALL_ESO:-1}" == "1" ]]; then
+  echo "--> External Secrets Operator $ESO_CHART_VERSION"
+  helm repo add external-secrets https://charts.external-secrets.io >/dev/null 2>&1 || true
+  helm upgrade --install external-secrets external-secrets/external-secrets \
+    --namespace external-secrets --create-namespace \
+    --version "$ESO_CHART_VERSION" --wait
+fi
 
+# shellcheck disable=SC2016  # envsubst takes the variable *names*: no expansion wanted
 render() {
   kubectl kustomize "$ROOT/deploy/k8s/overlays/gke" | envsubst \
     '$IMAGE_TAG $PROJECT_ID $REGISTRY $CLUSTER_NAME $CLUSTER_LOCATION $DB_PRIVATE_IP $APP_SERVICE_ACCOUNT $INGRESS_IP_NAME $DOMAIN'
@@ -60,5 +65,11 @@ if [[ "${BOOTSTRAP:-0}" == "1" ]]; then
   render | kubectl apply -f - -l 'app.kubernetes.io/name=triage-bootstrap'
   kubectl -n triage wait job/triage-bootstrap --for=condition=Complete --timeout=1800s
 fi
+
+echo "--> Smoke test (from inside the cluster: the API is not public)"
+kubectl -n triage exec deploy/triage-api -- python -c \
+  "import urllib.request as u; assert u.urlopen('http://localhost:8000/health/ready').status == 200"
+kubectl -n triage exec deploy/triage-frontend -- node -e \
+  "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1))"
 
 echo "Deployed $IMAGE_TAG -> https://$DOMAIN (the certificate can take ~20 min the first time)"

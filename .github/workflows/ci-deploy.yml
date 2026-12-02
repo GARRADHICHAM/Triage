@@ -6,9 +6,9 @@ name: CI deploy
 on:
   push:
     branches: [main]
-    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/ci-deploy.yml"]
+    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/**"]
   pull_request:
-    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/ci-deploy.yml"]
+    paths: ["deploy/**", "backend/**", "frontend/**", "data/kb/**", ".dockerignore", ".github/workflows/**"]
 
 permissions:
   contents: read
@@ -28,6 +28,10 @@ jobs:
         with:
           terraform_version: "1.16.5"
       - run: deploy/scripts/validate.sh
+      - name: Lint workflows and shell scripts
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color=false
+          docker run --rm -v "$PWD/deploy/scripts:/s:ro" koalaman/shellcheck:v0.10.0 /s/deploy.sh /s/validate.sh
 
   image:
     name: Image (${{ matrix.component }})

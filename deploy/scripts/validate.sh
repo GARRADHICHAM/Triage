@@ -22,6 +22,7 @@ kubectl kustomize "$ROOT/deploy/k8s/overlays/gke" \
     APP_SERVICE_ACCOUNT=triage-app@my-project.iam.gserviceaccount.com \
     INGRESS_IP_NAME=triage-ingress DOMAIN=203.0.113.10.sslip.io \
     envsubst > "$OUT/gke.yaml"
+# shellcheck disable=SC2016  # a literal "${" left by envsubst
 if grep -n '\${' "$OUT/gke.yaml"; then echo "unsubstituted placeholder" >&2; exit 1; fi
 
 echo "--> kubeconform (Kubernetes $K8S_VERSION + CRD catalog)"

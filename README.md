@@ -1,36 +1,95 @@
 # Triage
 
-AI-assisted customer-support triage for an e-commerce company: classify and route
-tickets, draft grounded answers with a LangGraph agent (RAG + order lookup), keep a
-human in the loop before anything is sent, and track quality and cost per ticket.
+[![CI backend](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-backend.yml/badge.svg)](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-backend.yml)
+[![CI frontend](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-frontend.yml/badge.svg)](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-frontend.yml)
+[![End-to-end](https://github.com/GARRADHICHAM/Triage/actions/workflows/e2e.yml/badge.svg)](https://github.com/GARRADHICHAM/Triage/actions/workflows/e2e.yml)
+[![CI deploy](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-deploy.yml/badge.svg)](https://github.com/GARRADHICHAM/Triage/actions/workflows/ci-deploy.yml)
 
-> 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
+AI-assisted customer support for an e-commerce company, in English and French. Triage
+classifies and routes incoming tickets, drafts a grounded reply with a LangGraph agent
+(policy documents + the customer's own orders), and **always waits for a human** before
+anything is sent. Personal data never reaches the LLM, prompt injections and off-topic
+requests are screened out, and every LLM call is costed per ticket.
 
-**Status:** step 12 of 13 — deployment on GCP. Architecture decisions:
-[ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
-[ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
-[ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
-[ADR 0004](docs/adr/0004-llm-layer.md) (LLM layer),
-[ADR 0005](docs/adr/0005-guardrails.md) (guardrails),
-[ADR 0006](docs/adr/0006-classification-cascade.md) (classification),
-[ADR 0007](docs/adr/0007-agent-workflow.md) (agent),
-[ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue),
-[ADR 0009](docs/adr/0009-frontend-bff.md) (frontend),
-[ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md) (dashboard, simulation, e2e),
-[ADR 0011](docs/adr/0011-llm-judge-evaluation.md) (LLM judge),
-[ADR 0012](docs/adr/0012-gcp-deployment.md) (GCP deployment).
+> 🇫🇷 [Version française](README.fr.md)
+
+## Results
+
+Measured on held-out golden sets (243 tickets, EN + FR); every number links to its report.
+
+| | Result |
+|---|---|
+| Retrieval | hit@3 **95.7%** EN / **95.1%** FR — [report](docs/evaluation/retrieval.md) |
+| Guardrails | **100%** of known personal data masked; **38/38** attacks blocked; 240/243 legitimate tickets allowed — [report](docs/evaluation/guardrails.md) |
+| Classification | intent **98.4%**, team **100%**, **$0.10 per 1,000 tickets** (3× cheaper than LLM-only) — [report](docs/evaluation/classification.md) |
+| Agent | 100% routed right, grounded and in the customer's language; **$0.0027** and 7 s per ticket — [report](docs/evaluation/agent.md) |
+| Reply quality | **81.3%** of drafts sendable after at most a light edit, by an LLM judge that caught 24/24 injected defects — [report](docs/evaluation/answers.md) |
+
+What did *not* work as well is documented too: the agent's self-check is too lenient on
+invented "we don't do X" statements ([ADR 0011](docs/adr/0011-llm-judge-evaluation.md)).
+
+## How it works
+
+```mermaid
+flowchart LR
+    C[Customer message] --> API[FastAPI] --> Q[(Postgres queue)] --> W[Worker]
+    W --> A[LangGraph agent<br/>mask PII · screen · classify · retrieve · draft · fact-check]
+    A --> R{Human review<br/>Next.js UI}
+    R -->|approve / edit / reject| S[Reply sent]
+    A -. cost, latency .-> D[Dashboard]
+```
+
+- **Guardrails first** — Presidio + spaCy anonymise locally; heuristics, then a
+  nonce-delimited LLM screen catch injections and off-topic requests; fail closed.
+- **Cheap where possible** — a local TF-IDF model classifies confident tickets, the LLM
+  takes the rest; LiteLLM routes each task to a `fast`, `smart` or `strong` Gemini tier
+  with fallbacks.
+- **Deterministic agent** — a fixed LangGraph workflow (no free tool loop for an injected
+  prompt to hijack), checkpointed in Postgres so the human review can happen hours later.
+- **Measured, not assumed** — every stage has a ground-truth evaluation; reply quality is
+  scored by an LLM judge that is itself validated.
+
+Details: [architecture](docs/architecture.md) · [decisions (ADRs)](docs/adr/README.md) ·
+[evaluation](docs/evaluation/) · [deployment](deploy/README.md) · [runbook](docs/runbook.md)
+
+## Stack
+
+Python 3.12 · LangGraph · LiteLLM (Gemini) · FastAPI · SQLAlchemy · Postgres 16 + pgvector ·
+Presidio/spaCy · scikit-learn · Langfuse (optional) · Next.js 16 · Docker · Kubernetes ·
+Terraform (GCP: GKE Autopilot, Cloud SQL, Secret Manager, IAP) · GitHub Actions
+
+## Try it
+
+**Without an API key** (deterministic offline LLM, the same path the end-to-end tests use):
+
+```bash
+make install db-up db-migrate data db-seed model-train agent-setup
+cd backend
+export TRIAGE_LLM_OFFLINE=true
+uv run triage kb ingest --embedder hashing
+uv run triage tickets import --split golden --limit 8
+uv run triage worker run --exit-when-idle
+uv run triage demo simulate                     # 30 days of history for the dashboard
+make -C .. run                                  # API on :8000; in another terminal:
+cp ../frontend/.env.example ../frontend/.env.local
+make -C .. frontend-install frontend-dev        # UI on http://localhost:3000
+```
+
+**With a Gemini key** (`GEMINI_API_KEY` in `.env`): the same without `TRIAGE_LLM_OFFLINE`
+and `--embedder hashing`, or the whole app from the production images:
+`make app-up` (UI on :3000).
 
 ## Repository layout
 
 ```
-backend/     Python service (FastAPI API, worker, agent) — uv, ruff, mypy --strict, pytest
-data/        kb/ (policy documents EN/FR), eval/ (golden set); raw/ + generated/ rebuilt by `make data`
-frontend/    Next.js review UI (BFF, typed API client, EN/FR) — see frontend/README.md
-deploy/      Dockerfiles, Kubernetes manifests, Terraform for GCP — see deploy/README.md
-docs/        Architecture decision records, evaluation, runbook
+backend/     Python service: API, worker, agent, guardrails, RAG, evaluation (uv, mypy --strict)
+frontend/    Next.js review UI and dashboard (BFF, typed API client, EN/FR)
+data/        kb/ policy documents EN/FR, eval/ golden sets and frozen evaluation cases
+deploy/      Dockerfiles, Kubernetes (Kustomize), Terraform for GCP, deploy scripts
+docs/        architecture, ADRs, evaluation reports, runbook
 ```
 
-## Local development
+## Development
 
 Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, GNU make.
 
@@ -49,7 +108,6 @@ make model-train      # train the TF-IDF baseline, tune the cascade threshold
 make eval-classification # baseline vs. LLM vs. cascade (intent, urgency, team, cost)
 make agent-setup      # create the LangGraph checkpoint tables
 make eval-agent       # end-to-end agent run up to human review on a golden sample
-make agent-setup      # LangGraph checkpoint tables
 make worker           # process queued tickets (Ctrl+C to stop)
 make run              # API on http://localhost:8000 (docs at /docs)
 ```
@@ -62,153 +120,23 @@ make test-all         # unit + integration (real Postgres) with coverage >= 85%,
 make hooks            # install pre-commit hooks (after `git init`)
 ```
 
-## Data
+## Quality and delivery
 
-Support tickets come from the public [Bitext dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)
-(CDLA-Sharing-1.0), linked to a deterministic synthetic back office: 2,000 customers,
-6,000 orders with realistic lifecycles (late shipments, returns, refunds). Each ticket
-carries ground truth for every stage: category, intent, urgency, the order it is about,
-and the exact personal data it contains. See [data/eval/README.md](data/eval/README.md).
-
-## Retrieval (RAG)
-
-28 policy documents (14 per language) are chunked by section and indexed in Postgres with
-both a pgvector embedding (Gemini, 768-d, HNSW) and a language-aware full-text vector.
-Search fuses the two rankings with Reciprocal Rank Fusion and stays in the ticket's
-language. Results: [docs/evaluation](docs/evaluation/).
-
-Without an API key, every command accepts `--embedder hashing` (offline, not semantic).
-
-## LLM layer
-
-Code asks for a tier (`fast`, `smart`, `strong`), never a model: each tier is a chain of
-Gemini models with automatic fallback (LiteLLM Router). Structured outputs are validated
-with Pydantic (one corrective retry). Every call is recorded in `llm_calls` with its
-ticket, model, tokens, cost and latency, which gives the cost per ticket. Langfuse
-tracing is optional (`TRIAGE_LANGFUSE_*` in `.env`).
-
-## Guardrails
-
-Before any LLM sees a ticket: personal data is anonymized **locally** (Presidio + spaCy,
-EN/FR: names, e-mails, phones, addresses, cards, IBANs) into reversible tokens such as
-`<PERSON_1>`; known injection phrasings are blocked by local heuristics; one cheap LLM call
-then screens the anonymized text for paraphrased injections and out-of-scope requests.
-If screening fails, the ticket goes to a human (fail closed). Results:
-[docs/evaluation/guardrails.md](docs/evaluation/guardrails.md).
-
-## Classification and routing
-
-A local TF-IDF + logistic-regression model classifies the ticket (intent, urgency) when it
-is confident and knows the language; otherwise a fast-tier LLM does. Intent → category →
-team, urgency → priority. On the golden sets the cascade reaches 98.4% intent and 100% team
-accuracy at $0.10 per 1,000 tickets, 3× cheaper than the LLM alone:
-[docs/evaluation/classification.md](docs/evaluation/classification.md).
-
-## Agent
-
-A LangGraph workflow: guardrails → classification → context (policies retrieved with an
-intent-prefixed query, the customer's own orders, read-only) → draft in the customer's
-language → grounding check (one revision) → **pause for human review** (`interrupt`,
-state checkpointed in Postgres) → send. Try it:
-
-```bash
-uv run --directory backend triage agent run TCK-012338        # drafts, then waits
-uv run --directory backend triage agent review TCK-012338 --action approve
-```
-
-On 54 golden tickets: 100% routed right, 100% grounded after the revision loop, 100% in the
-customer's language, $0.0027 and 7 s (p50) per ticket: [docs/evaluation/agent.md](docs/evaluation/agent.md).
-
-## API
-
-| Endpoint | Purpose |
+| Workflow | What it does |
 |---|---|
-| `POST /v1/tickets` | queue a customer message (202; `Idempotency-Key` supported) |
-| `GET /v1/tickets?status=awaiting_review&team=billing` | review queue (keyset pagination) |
-| `GET /v1/tickets/{ref}` | ticket + what the reviewer needs (draft, sources, orders, checks) |
-| `POST /v1/tickets/{ref}/review` | `approve`, `edit` (with the final text) or `reject` |
-| `POST /v1/tickets/{ref}/feedback` | customer satisfaction 1–5 |
-| `GET /v1/metrics/summary`, `/v1/metrics/daily` | KPIs: auto-resolution, response time, cost per ticket, CSAT |
+| CI backend | ruff, mypy --strict, unit + integration tests on real Postgres, coverage ≥ 85% |
+| CI frontend | lint, types, Vitest, production build |
+| End-to-end | whole stack with the offline LLM, Playwright on the review UI and dashboard |
+| CI deploy | Terraform validate, kubeconform on every manifest, image build + hardened smoke test, actionlint |
+| Deploy | after all of the above are green on `main`: push images (SBOM, provenance), migrate, roll out to GKE |
+| Answer quality gate | weekly: real agent drafts judged by an LLM, fails below 80% sendable |
 
-Authentication: `X-API-Key` (keys in `TRIAGE_API_KEYS`). A worker (`make worker`) claims
-queued tickets from Postgres (`FOR UPDATE SKIP LOCKED`), runs the agent up to the human
-review, retries failures with backoff. Demo:
+Secrets never leave Secret Manager; CI authenticates to GCP with OIDC (no keys); pre-commit
+hooks run gitleaks.
 
-```bash
-uv run --directory backend triage tickets import --split golden --limit 10
-uv run --directory backend triage worker run --exit-when-idle
-```
+## Data and licence
 
-## Review UI
-
-Next.js 16 frontend (`frontend/`): a review queue sorted by priority and age, and a ticket
-screen with the customer message, the editable draft, the policies and orders it used, the
-fact check and the guardrail decision. "Send" approves the draft as is or sends the edited
-text; the API key stays on the server. English and French.
-
-```bash
-make api-types        # regenerate the frontend's TypeScript types from the API schema
-make frontend-install && make frontend-dev   # http://localhost:3000 (API on :8000)
-make frontend-check   # lint, types, unit tests, production build
-make frontend-e2e     # Playwright against the running stack
-```
-
-## Dashboard
-
-`/en/dashboard` (or `/fr/...`): auto-resolution rate, first-response time, cost per ticket,
-customer satisfaction, share classified by the LLM, daily trends and breakdowns by team,
-urgency, guardrail decision and status, over 7, 30 or 90 days. Every chart has a hover
-tooltip and a data table.
-
-```bash
-uv run --directory backend triage demo simulate   # 30 days of simulated history (SIM- tickets)
-uv run --directory backend triage demo clear      # remove it
-```
-
-The simulation uses the costs, latencies and accuracy measured in this project; reviewer
-and customer behaviour is assumed ([ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md)).
-
-**No API key?** `TRIAGE_LLM_OFFLINE=true` runs the whole pipeline with a deterministic
-offline LLM (index the knowledge base with `triage kb ingest --embedder hashing`). CI uses
-it for the end-to-end tests (`.github/workflows/e2e.yml`).
-
-## Evaluation
-
-| What | Result | Report |
-|---|---|---|
-| Retrieval (EN / FR) | hit@3 95.7% / 95.1% | [retrieval](docs/evaluation/retrieval.md) |
-| Guardrails | 100% of known PII masked, 38/38 attacks blocked, 240/243 golden allowed | [guardrails](docs/evaluation/guardrails.md) |
-| Classification (cascade) | intent 98.4%, team 100%, $0.10 / 1,000 tickets | [classification](docs/evaluation/classification.md) |
-| Agent end-to-end | 100% routed, grounded and in the right language (54 tickets) | [agent](docs/evaluation/agent.md) |
-| Reply quality (LLM judge) | 81.3% sendable after at most a light touch; judge caught 24/24 injected defects, κ 0.62 vs. reference labels | [answers](docs/evaluation/answers.md) |
-
-`make eval-answers` regenerates the drafts and judges them; `.github/workflows/eval.yml`
-runs it weekly as a quality gate (needs the `GEMINI_API_KEY` repository secret).
-
-## Deployment
-
-Production images (`deploy/docker`), Kubernetes manifests (`deploy/k8s`, Kustomize) and
-Terraform for GCP (`deploy/terraform`): GKE Autopilot, Cloud SQL Postgres + pgvector,
-Artifact Registry, Secret Manager + External Secrets, Workload Identity, Identity-Aware
-Proxy in front of the UI. Step-by-step guide and architecture: [deploy/README.md](deploy/README.md).
-
-```bash
-make app-up        # whole app from the production images, locally (Docker Compose)
-make deploy-check  # terraform validate + kubeconform on every rendered manifest
-```
-
-## API conventions
-
-- Health probes: `GET /health/live` (process up) and `GET /health/ready` (database reachable).
-- Every response carries an `X-Request-ID` header (propagated if the caller sends a valid one);
-  the same id appears in every log line for that request.
-- Errors use [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
-  (`application/problem+json`) with a stable machine-readable `code`. Server errors never
-  expose internal details, and validation errors never echo the submitted input (it may
-  contain personal data).
-
-## Configuration
-
-All settings are environment variables prefixed with `TRIAGE_` (see `.env.example` and
-`backend/src/triage/config.py`). Outside `local`/`test`, the app refuses to start with the
-development database password.
+Tickets come from the [Bitext customer-support dataset](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)
+(CDLA-Sharing-1.0, pinned by revision and checksum), linked to a deterministic synthetic
+back office (2,000 customers, 6,000 orders). All customer data in this repository is
+synthetic. "Lumen" is a fictional shop.

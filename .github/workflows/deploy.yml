@@ -1,0 +1,141 @@
+name: Deploy
+
+# Continuous delivery to GKE. Runs after "CI deploy" succeeded on main, waits until every
+# other workflow for the same commit is green, pushes the images to Artifact Registry and
+# rolls them out (migrations first). Inactive until the GCP repository variables exist
+# (`terraform output -raw github_variables_command` sets them): the gate job then skips.
+#
+# Authentication: GitHub OIDC -> Workload Identity Federation -> deployer service account.
+# No credentials are stored in GitHub.
+
+on:
+  workflow_run:
+    workflows: ["CI deploy"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Also run the demo bootstrap job (back office, KB index, simulated history)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a rollout half-way
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          TRIGGER_OK: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIGURED" != "true" ]]; then
+            echo "::notice::GCP not configured (repository variables missing): deployment skipped."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [[ "$TRIGGER_OK" != "true" ]]; then
+            echo "::notice::CI deploy did not succeed for $SHA: nothing to deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Every other workflow run for this commit (tests, e2e) must finish green.
+          for _ in $(seq 1 80); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=50" \
+              --jq '[.workflow_runs[] | select(.name != "Deploy" and .event != "schedule")]')
+            pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+            failed=$(jq -r '[.[] | select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped") | .name] | join(", ")' <<<"$runs")
+            if [[ -n "$failed" ]]; then echo "::error::Not deploying $SHA, failed: $failed"; exit 1; fi
+            if [[ "$pending" == "0" ]]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "waiting for $pending workflow run(s)..."; sleep 30
+          done
+          echo "::error::Timed out waiting for CI on $SHA"; exit 1
+
+  images:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+      - id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/${{ matrix.component }}.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ vars.TRIAGE_REGISTRY }}/${{ matrix.component }}:${{ needs.gate.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          provenance: mode=max
+          sbom: true
+
+  deploy:
+    needs: [gate, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Add required reviewers to this environment in the repository settings for a manual gate.
+    environment:
+      name: production
+      url: https://${{ vars.TRIAGE_DOMAIN }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - name: Roll out ${{ needs.gate.outputs.sha }}
+        env:
+          IMAGE_TAG: ${{ needs.gate.outputs.sha }}
+          INSTALL_ESO: "0" # installed once by an admin; the deployer has no cluster-admin rights
+          BOOTSTRAP: ${{ inputs.bootstrap && '1' || '0' }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REGISTRY: ${{ vars.TRIAGE_REGISTRY }}
+          CLUSTER_NAME: ${{ vars.GKE_CLUSTER }}
+          CLUSTER_LOCATION: ${{ vars.GKE_LOCATION }}
+          DB_PRIVATE_IP: ${{ vars.TRIAGE_DB_PRIVATE_IP }}
+          APP_SERVICE_ACCOUNT: ${{ vars.TRIAGE_APP_SERVICE_ACCOUNT }}
+          INGRESS_IP_NAME: ${{ vars.TRIAGE_INGRESS_IP_NAME }}
+          DOMAIN: ${{ vars.TRIAGE_DOMAIN }}
+        run: deploy/scripts/deploy.sh

@@ -82,14 +82,27 @@ The script prints the URL (`https://<ip>.sslip.io` without a domain of your own;
 `DOMAIN=support.example.com` and point an A record to `terraform output ingress_ip`).
 The managed certificate takes 15-30 minutes to become active the first time.
 
-Later deployments: `IMAGE_TAG=<sha> deploy/scripts/deploy.sh` (CI does this, step 13).
+## Continuous delivery
+
+`.github/workflows/deploy.yml` deploys every green commit on `main` (all workflows for the
+commit must pass), pushes images tagged with the commit SHA (with SBOM and provenance) and
+runs `deploy.sh` behind the GitHub `production` environment. To enable it, once:
+
+```bash
+cd deploy/terraform && terraform output -raw github_variables_command | sh   # needs gh CLI
+```
+
+Optionally add required reviewers to the `production` environment (Settings → Environments)
+for a manual approval before each rollout. Until the variables exist the workflow skips.
+The CI identity can push images and apply namespaced resources only: External Secrets
+(CRDs, RBAC) is installed by the first, manual `deploy.sh`.
 
 ## Operations
 
 | Task | Command |
 |---|---|
 | Logs | `kubectl -n triage logs deploy/triage-worker -f` (JSON, also in Cloud Logging) |
-| Queue / health | `kubectl -n triage port-forward svc/triage-api 8000` then `/health/ready`, `/metrics` |
+| Queue / health | `kubectl -n triage port-forward svc/triage-api 8000` then `/health/ready`, `/v1/metrics/summary` (API key) |
 | Rollback | `kubectl -n triage rollout undo deploy/triage-api` (same for worker/frontend); migrations are additive |
 | Rotate an API key | new version in Secret Manager → External Secrets refreshes within 1 h → `kubectl rollout restart` |
 | Database restore | Cloud SQL point-in-time recovery (7 days) to a new instance |
