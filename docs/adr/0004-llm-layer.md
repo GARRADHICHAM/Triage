@@ -50,6 +50,13 @@ or model deprecations must not take the service down, and outputs that drive cod
   - `gemini-3.8-flash` is a reasoning model: ~270 reasoning tokens for a one-word answer.
     `reasoning_effort="low"` (configurable per tier) removes them with the same answer;
   - `gemini-pro-latest` currently resolves to `gemini-3.1-pro-preview` (recorded per call).
+- **Correction (found later, while debugging CI):** importing LiteLLM in its default
+  `DEV` mode calls `dotenv.load_dotenv()`, which walked up from the virtualenv, found the
+  repository `.env` and copied every variable, the Gemini key included, into
+  `os.environ`, contradicting decision 5 on developer machines, and making local test runs
+  differ from CI (tests passed locally only because of the leaked variables). Fixed by
+  setting `LITELLM_MODE=PRODUCTION` when the `triage` package is imported, before LiteLLM;
+  a regression test checks no key reaches the environment, and tests never read `.env`.
 - Every ticket's cost is auditable call by call; the dashboard aggregates `llm_calls`.
 - Tests use a scripted router: the whole layer is tested without network or key.
 - The Langfuse integration is wired through LiteLLM's callback but has not been exercised

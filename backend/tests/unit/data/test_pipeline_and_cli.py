@@ -99,6 +99,10 @@ def test_cli_seed_refuses_deployed_database(
 ) -> None:
     monkeypatch.setenv("TRIAGE_ENVIRONMENT", "production")
     monkeypatch.setenv("TRIAGE_DB_PASSWORD", "from-secret-manager")
+    # A valid production config needs API keys; set them so the CLI guard is what's tested.
+    monkeypatch.setenv(
+        "TRIAGE_API_KEYS", '{"ci": "a-long-enough-dummy-key-for-tests"}'
+    )  # gitleaks:allow
     get_settings.cache_clear()
 
     result = cli_env.invoke(app, ["db", "seed"])

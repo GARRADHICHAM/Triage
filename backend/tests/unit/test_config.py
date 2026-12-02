@@ -50,9 +50,19 @@ def test_deployed_environment_accepts_explicit_password() -> None:
         _env_file=None,
         environment=Environment.PRODUCTION,
         db_password=SecretStr("from-secret-manager"),
+        api_keys={"frontend": SecretStr("a-long-enough-dummy-key-for-tests")},
     )
 
     assert settings.is_deployed
+
+
+def test_deployed_environment_requires_strong_api_keys() -> None:
+    base = {"environment": Environment.PRODUCTION, "db_password": "from-secret-manager"}
+
+    with pytest.raises(ValidationError, match="TRIAGE_API_KEYS"):
+        Settings.model_validate(base)
+    with pytest.raises(ValidationError, match="at least 24 characters"):
+        Settings.model_validate(base | {"api_keys": {"frontend": "short"}})
 
 
 @pytest.mark.parametrize(
@@ -61,3 +71,17 @@ def test_deployed_environment_accepts_explicit_password() -> None:
 def test_rejects_out_of_range_values(field: str, value: float) -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({field: value})
+
+
+def test_importing_litellm_does_not_export_the_dotenv_file() -> None:
+    """Regression: LiteLLM's DEV mode copied the repository .env (API keys included) into
+    os.environ at import, which also made local test runs differ from CI."""
+    import os
+
+    import litellm  # noqa: F401 - the import itself is what is tested
+
+    import triage  # noqa: F401
+
+    assert os.environ["LITELLM_MODE"] == "PRODUCTION"
+    assert "TRIAGE_API_KEYS" not in os.environ
+    assert "GEMINI_API_KEY" not in os.environ

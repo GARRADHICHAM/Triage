@@ -12,6 +12,15 @@ from triage.api.app import create_app
 from triage.config import Environment, Settings
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Hermetic tests: never read the developer's .env (CI has none).
+
+    Settings built through ``get_settings()`` (e.g. by CLI commands) would otherwise pick
+    up local keys and flags, and tests could pass locally but fail in CI.
+    """
+    Settings.model_config["env_file"] = None
+
+
 @pytest.fixture
 def settings() -> Settings:
     # _env_file=None: never let a developer's local .env leak into tests.
