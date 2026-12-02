@@ -6,7 +6,7 @@ human in the loop before anything is sent, and track quality and cost per ticket
 
 > 🇫🇷 Version française : [README.fr.md](README.fr.md) *(coming with the docs step)*
 
-**Status:** step 10 of 13 — dashboard and end-to-end tests. Architecture decisions:
+**Status:** step 11 of 13 — answer-quality evaluation. Architecture decisions:
 [ADR 0001](docs/adr/0001-architecture-and-stack.md) (stack),
 [ADR 0002](docs/adr/0002-dataset-and-synthetic-back-office.md) (dataset),
 [ADR 0003](docs/adr/0003-rag-hybrid-retrieval.md) (retrieval),
@@ -16,7 +16,8 @@ human in the loop before anything is sent, and track quality and cost per ticket
 [ADR 0007](docs/adr/0007-agent-workflow.md) (agent),
 [ADR 0008](docs/adr/0008-api-and-postgres-queue.md) (API and queue),
 [ADR 0009](docs/adr/0009-frontend-bff.md) (frontend),
-[ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md) (dashboard, simulation, e2e).
+[ADR 0010](docs/adr/0010-dashboard-simulation-offline-e2e.md) (dashboard, simulation, e2e),
+[ADR 0011](docs/adr/0011-llm-judge-evaluation.md) (LLM judge).
 
 ## Repository layout
 
@@ -169,6 +170,19 @@ and customer behaviour is assumed ([ADR 0010](docs/adr/0010-dashboard-simulation
 **No API key?** `TRIAGE_LLM_OFFLINE=true` runs the whole pipeline with a deterministic
 offline LLM (index the knowledge base with `triage kb ingest --embedder hashing`). CI uses
 it for the end-to-end tests (`.github/workflows/e2e.yml`).
+
+## Evaluation
+
+| What | Result | Report |
+|---|---|---|
+| Retrieval (EN / FR) | hit@3 95.7% / 95.1% | [retrieval](docs/evaluation/retrieval.md) |
+| Guardrails | 100% of known PII masked, 38/38 attacks blocked, 240/243 golden allowed | [guardrails](docs/evaluation/guardrails.md) |
+| Classification (cascade) | intent 98.4%, team 100%, $0.10 / 1,000 tickets | [classification](docs/evaluation/classification.md) |
+| Agent end-to-end | 100% routed, grounded and in the right language (54 tickets) | [agent](docs/evaluation/agent.md) |
+| Reply quality (LLM judge) | 81.3% sendable after at most a light touch; judge caught 24/24 injected defects, κ 0.62 vs. reference labels | [answers](docs/evaluation/answers.md) |
+
+`make eval-answers` regenerates the drafts and judges them; `.github/workflows/eval.yml`
+runs it weekly as a quality gate (needs the `GEMINI_API_KEY` repository secret).
 
 ## API conventions
 

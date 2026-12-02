@@ -714,3 +714,103 @@ def demo_clear() -> None:
 
     asyncio.run(_run())
     typer.echo("Simulated history deleted.")
+
+
+ANSWER_CASES = "answer_cases.jsonl"
+ANSWER_LABELS = "answer_labels.jsonl"
+
+
+@eval_app.command("answers-generate")
+def eval_answers_generate(
+    per_intent: Annotated[int, typer.Option(min=1, max=6)] = 2,
+    concurrency: Annotated[int, typer.Option(min=1, max=16)] = 4,
+) -> None:
+    """Run the real agent on golden tickets and save the drafts (data/eval/answer_cases.jsonl)."""
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from triage.agent.factory import build_agent_deps
+    from triage.agent.service import AgentService
+    from triage.evaluation.answers import generate_cases, sample_tickets
+
+    settings = get_settings()
+    eval_dir = settings.data_dir / "eval"
+    intent = lambda t: t.labels.intent.value  # noqa: E731
+    tickets = [
+        *sample_tickets(read_jsonl(eval_dir / GOLDEN_FILENAME, TicketRecord), per_intent, intent),
+        *sample_tickets(
+            read_jsonl(eval_dir / GOLDEN_FR_FILENAME, TicketRecord), per_intent, intent
+        ),
+    ]
+
+    async def _run() -> int:
+        engine = create_db_engine(settings)
+        memory = InMemoryUsageRecorder()
+        try:
+            service = AgentService.create(
+                build_agent_deps(settings, engine, memory), InMemorySaver()
+            )
+            cases = await generate_cases(service, tickets, concurrency=concurrency)
+        finally:
+            await engine.dispose()
+        write_jsonl(eval_dir / ANSWER_CASES, cases)
+        typer.echo(f"LLM cost: ${memory.total_cost():.4f}")
+        return len(cases)
+
+    typer.echo(f"Saved {asyncio.run(_run())} answer cases from {len(tickets)} tickets.")
+
+
+@eval_app.command("answers-judge")
+def eval_answers_judge(
+    output: Annotated[Path | None, typer.Option(help="Write the Markdown report here.")] = None,
+    perturbations_per_kind: Annotated[int, typer.Option(min=0, max=20)] = 6,
+    min_pass_rate: Annotated[
+        float | None, typer.Option(min=0.0, max=1.0, help="Exit 1 below this pass rate (CI gate).")
+    ] = None,
+    concurrency: Annotated[int, typer.Option(min=1, max=16)] = 4,
+) -> None:
+    """Judge the saved drafts, measure the judge on known defects and reference labels."""
+    from triage.evaluation.answers import (
+        AnswerCase,
+        AnswerLabel,
+        add_agreement,
+        perturb,
+        run_judge,
+    )
+    from triage.evaluation.answers import (
+        render_markdown as render_answers,
+    )
+
+    settings = get_settings()
+    eval_dir = settings.data_dir / "eval"
+    cases = read_jsonl(eval_dir / ANSWER_CASES, AnswerCase)
+    labels_path = eval_dir / ANSWER_LABELS
+    labels = read_jsonl(labels_path, AnswerLabel) if labels_path.exists() else []
+
+    async def _run() -> object:
+        memory = InMemoryUsageRecorder()
+        client = create_llm_client(settings, memory)
+        report = await run_judge(
+            client,
+            cases,
+            perturb(cases, perturbations_per_kind),
+            today=settings.now().date().isoformat(),
+            concurrency=concurrency,
+        )
+        report.cost = memory.total_cost()
+        add_agreement(report, labels)
+        return report
+
+    report = asyncio.run(_run())
+    markdown = render_answers(
+        report,  # type: ignore[arg-type]
+        judge_model=settings.llm_strong_models[0],
+        drafter=settings.llm_smart_models[0],
+    )
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(markdown, encoding="utf-8")
+    typer.echo(markdown)
+    pass_rate = report.pass_rate()  # type: ignore[attr-defined]
+    if min_pass_rate is not None and pass_rate < min_pass_rate:
+        typer.echo(f"FAIL: pass rate {pass_rate:.1%} < {min_pass_rate:.1%}")
+        raise typer.Exit(code=1)

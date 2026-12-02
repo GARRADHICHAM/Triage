@@ -1,0 +1,84 @@
+name: Answer quality gate
+
+# Real LLM evaluation: the agent drafts replies for golden tickets with Gemini, a stronger
+# model judges them, and the run fails below the pass-rate threshold. Costs ~$2 per run,
+# so it runs weekly and on demand, not on every push. Needs the GEMINI_API_KEY secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_pass_rate:
+        description: Minimum share of drafts the judge would send (0-1)
+        default: "0.80"
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+
+permissions:
+  contents: read
+
+env:
+  TRIAGE_ENVIRONMENT: test
+  TRIAGE_DB_HOST: localhost
+  TRIAGE_DB_PORT: "5432"
+  TRIAGE_DB_USER: triage
+  TRIAGE_DB_PASSWORD: triage-ci
+  TRIAGE_DB_NAME: triage
+  TRIAGE_FROZEN_NOW: "2026-11-30T12:00:00Z"
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+jobs:
+  answers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: triage
+          POSTGRES_PASSWORD: triage-ci
+          POSTGRES_DB: triage
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U triage -d triage"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Skip without an API key
+        if: env.GEMINI_API_KEY == ''
+        run: echo "::notice::GEMINI_API_KEY secret not set; answer quality gate skipped."
+      - uses: actions/checkout@v5
+        if: env.GEMINI_API_KEY != ''
+      - uses: astral-sh/setup-uv@v6
+        if: env.GEMINI_API_KEY != ''
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/cache@v4
+        if: env.GEMINI_API_KEY != ''
+        with:
+          path: data/raw
+          key: bitext-6f81102b0100b97b
+      - name: Data, index and models
+        if: env.GEMINI_API_KEY != ''
+        run: |
+          uv sync --locked
+          uv run alembic upgrade head
+          uv run triage data download
+          uv run triage data build
+          uv run triage db seed
+          uv run triage kb ingest
+          uv run triage model train
+      - name: Draft replies with the agent, then judge them
+        if: env.GEMINI_API_KEY != ''
+        run: |
+          uv run triage eval answers-generate
+          uv run triage eval answers-judge \
+            --min-pass-rate "${{ github.event.inputs.min_pass_rate || '0.80' }}" \
+            --output ../answers-report.md
+      - uses: actions/upload-artifact@v4
+        if: always() && env.GEMINI_API_KEY != ''
+        with:
+          name: answers-report
+          path: answers-report.md

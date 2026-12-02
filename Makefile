@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BACKEND := backend
 UV := uv run --directory $(BACKEND)
 
-.PHONY: frontend-install frontend-dev frontend-check frontend-e2e api-types test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
+.PHONY: eval-answers frontend-install frontend-dev frontend-check frontend-e2e api-types test-all help install hooks db-up db-down db-reset db-migrate db-seed data-download data-build data kb-ingest eval-retrieval llm-check data-translate eval-guardrails model-train eval-classification agent-setup eval-agent worker run lint format typecheck test test-integration check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -108,3 +108,7 @@ frontend-e2e: ## Playwright tests against a running stack (API + built frontend 
 api-types: ## Export the OpenAPI schema and regenerate the frontend TypeScript types
 	$(UV) triage api openapi --output ../frontend/openapi.json
 	cd frontend && npm run gen:api
+
+eval-answers: ## Agent drafts on golden tickets + LLM judge report (docs/evaluation/answers.md)
+	$(UV) triage eval answers-generate
+	$(UV) triage eval answers-judge --output ../docs/evaluation/answers.md
