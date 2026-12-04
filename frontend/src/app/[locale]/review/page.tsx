@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 
@@ -51,6 +52,8 @@ async function Queue({ searchParams }: { searchParams: Props["searchParams"] }) 
     }),
   );
   const tickets = tab === "awaiting_review" ? sortQueue(data.items) : data.items;
+  // Ages are relative to the request time: opt this component out of prerendering first.
+  await connection();
   const now = new Date();
 
   return (
