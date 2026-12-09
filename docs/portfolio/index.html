@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triage — Portfolio Case Study</title>
+<meta name="claude:search" content="A portfolio case study page for Triage, an AI customer-support agent for e-commerce with human review in English and French. It shows real app screenshots, a system architecture diagram, the LangGraph agent workflow, measured evaluation results and the tech stack. Reads like a product case study on a developer portfolio, with a copy-ready project description.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a confident product case study — calm, exact, every number traceable.
+   IDEA: the app's own review console: indigo brand, white cards, an amber "human" signal.
+   PICTURE: the real review queue in a browser frame; then the system drawn as a circuit of lanes.
+   COLOUR and TYPE: white / deep ink, indigo #4f46e5 dominant, amber for the human step; Inter Tight + Inter.
+   LAYOUT: hero with figures, sticky section links, wide diagrams in scrollers, screens with side notes. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0f1c);--bg2:light-dark(#f5f6fb,#141729);--card:light-dark(#ffffff,#181b30);
+--ink:light-dark(#0f172a,#e8eaf6);--mut:light-dark(#5b6478,#9aa1bd);--line:light-dark(#e3e6ef,#2a2e4a);
+--ind:light-dark(#4f46e5,#8b85ff);--indbg:light-dark(#eef0ff,#23264a);--amb:light-dark(#b45309,#fbbf24);--ambbg:light-dark(#fff6e5,#3a2c10);
+--hero:light-dark(#4338ca,#1d1a52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);font-weight:800;margin-bottom:14px}
+h3{font-size:19px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 14px;max-width:70ch}
+a{color:var(--ind)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:18px;color:var(--mut)}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+/* hero */
+.hero{background:var(--hero);color:#fff;padding-bottom:0}
+.hero .grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:end}
+.hero h1{font-size:clamp(44px,6vw,76px);font-weight:800;letter-spacing:-.02em}
+.hero .sub{font-size:clamp(18px,1.8vw,22px);color:#dfe1ff;margin:14px 0 20px;max-width:34ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.chip{border:1px solid #ffffff40;border-radius:99px;padding:4px 12px;font-size:14px;color:#eef}
+.btns{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:clamp(28px,4vw,56px)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;text-decoration:none;background:#fff;color:#312e81}
+.btn.ghost{background:transparent;color:#fff;border:1px solid #ffffff66}
+.shot{border-radius:12px 12px 0 0;overflow:hidden;background:#fff;box-shadow:0 30px 60px -20px #0008;border:1px solid #ffffff30}
+.shot .bar{height:30px;background:#eceef5;display:flex;align-items:center;gap:6px;padding:0 12px}
+.shot .bar i{width:10px;height:10px;border-radius:50%;background:#cfd3e0}
+.shot .bar span{margin-left:10px;font:12.5px Inter;color:#6b7280}
+.shot img{display:block;width:100%;height:auto}
+.hero .shot{max-height:460px}
+/* figures */
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:4px solid var(--ink);margin-top:8px}
+.stat{padding:18px 16px 4px 0;border-right:1px solid var(--line);padding-left:16px}
+.stat:first-child{padding-left:0}.stat:last-child{border-right:0}
+.stat b{display:block;font:800 clamp(30px,3.6vw,44px)/1 "Inter Tight";white-space:nowrap}
+.stat span{display:block;font-size:14px;color:var(--mut);margin-top:6px}
+nav.toc{position:static;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav.toc .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+nav.toc a{padding:14px 12px;text-decoration:none;color:var(--mut);font-weight:500;white-space:nowrap;min-height:44px}
+nav.toc a:hover{color:var(--ind)}
+@media(min-width:900px){nav.toc{position:sticky;top:0}}
+.alt{background:var(--bg2)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card p{font-size:15.5px;color:var(--mut);margin:0}
+.diagram{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:20px}
+.diagram svg{display:block;width:100%;min-width:900px;height:auto}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 28px;margin:22px 0 0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:15.5px}
+.steps li em{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--ind);color:#fff;display:grid;place-items:center;font:700 13px Inter}
+.screen{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:44px}
+.screen .shot{border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 40px -24px #0f172a66}
+.screen .shot.tall{max-height:720px;overflow-y:auto}
+.screen ul{padding-left:18px;margin:0;color:var(--mut);font-size:15.5px}.screen li{margin-bottom:6px}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--ind);background:var(--indbg);border-radius:6px;padding:2px 8px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin-top:18px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{text-align:right;font-weight:700;white-space:nowrap;font-family:"Inter Tight"}
+.stack-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:18px}
+.stack-list div{border-top:3px solid var(--ind);padding-top:10px}
+.stack-list b{display:block;margin-bottom:4px}.stack-list span{color:var(--mut);font-size:15px}
+.copy{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;position:relative;margin-top:18px}
+.copy button{position:absolute;top:14px;right:14px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font:600 14px Inter;cursor:pointer}
+.copy button:focus-visible,.btn:focus-visible,nav.toc a:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.copy p{padding-right:80px}
+.note{font-size:14px;color:var(--mut)}
+footer{border-top:1px solid var(--line);padding:28px max(5vw,16px);color:var(--mut);font-size:14px}
+@media(max-width:900px){.hero .grid,.two,.screen{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{border-right:0;padding-left:0;border-bottom:1px solid var(--line)}.hero .shot{max-height:300px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:400}.stack td:empty{display:none}.copy p{padding-right:0;padding-top:34px}}
+@media(prefers-reduced-motion:no-preference){.hero .shot{animation:rise .7s ease-out both}@keyframes rise{from{transform:translateY(24px);opacity:0}}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="band hero">
+ <div class="wrap grid">
+  <div>
+   <h1>Triage</h1>
+   <p class="sub">An AI support agent for e-commerce that drafts grounded replies in English and French. A person approves every reply before it is sent.</p>
+   <div class="chips"><span class="chip">LangGraph agent</span><span class="chip">RAG · pgvector</span><span class="chip">LLM guardrails</span><span class="chip">Human in the loop</span><span class="chip">GCP · Kubernetes</span></div>
+   <div class="btns"><a class="btn" href="https://github.com/GARRADHICHAM/Triage">Source on GitHub</a><a class="btn ghost" href="#architecture">See the architecture</a></div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i><span>Review queue · /en/review</span></div><img src="review-queue.jpg" alt="Triage review queue: tickets waiting for a human decision, with request type, team, priority and guardrail checks"></div>
+ </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="scroll">
+ <a href="#overview">Overview</a><a href="#architecture">Architecture</a><a href="#agent">Agent workflow</a><a href="#screens">Screens</a><a href="#engineering">Engineering</a><a href="#results">Results</a><a href="#stack">Stack</a><a href="#copy">Copy text</a>
+</div></nav>
+
+<section class="band" id="overview"><div class="wrap">
+ <div class="stats">
+  <div class="stat"><b>98.4%</b><span>intent accuracy (team routing 100%)</span></div>
+  <div class="stat"><b>95%</b><span>retrieval hit@3, EN and FR</span></div>
+  <div class="stat"><b>38/38</b><span>prompt-injection attacks blocked</span></div>
+  <div class="stat"><b>81%</b><span>drafts sendable after at most a light edit</span></div>
+  <div class="stat"><b>$0.0027</b><span>LLM cost per ticket, about 7 s</span></div>
+ </div>
+ <p class="note" style="margin-top:12px">Measured on held-out golden sets (243 tickets, English and French). Each figure has its own evaluation report in the repository.</p>
+ <div class="two" style="margin-top:36px">
+  <div>
+   <h2>The problem</h2>
+   <p>Most e-commerce support tickets are routine: where is my order, how do I return this, why was I charged twice. Agents spend their day sorting tickets, looking up orders and rewriting the same policy answers.</p>
+   <p>Fully automatic LLM replies are risky. They invent policies, leak personal data and can be steered by a crafted message. That risk is not acceptable when you are writing to a paying customer.</p>
+  </div>
+  <div>
+   <h2>What Triage does</h2>
+   <p>For each ticket, Triage:</p>
+   <ul>
+    <li>masks personal data;</li>
+    <li>screens out injections and off-topic requests;</li>
+    <li>classifies the request and routes it to the right team;</li>
+    <li>drafts a reply from the company's policy documents and the customer's own orders;</li>
+    <li>fact-checks the draft against those sources.</li>
+   </ul>
+   <p>The draft then waits in a review queue. A support agent sends it, edits it or rejects it.</p>
+   <p>Every LLM call is logged with its cost and latency, and a dashboard shows volume, auto-resolution, cost and satisfaction.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band alt" id="architecture"><div class="wrap">
+ <h2>System architecture</h2>
+ <p class="lede">An API takes tickets in. A Postgres-backed queue hands them to workers that run the agent. The agent pauses for human review and resumes when a reviewer decides. Everything runs as containers on GKE, provisioned with Terraform.</p>
+ <div class="diagram scroll" role="img" aria-label="Architecture: browser and Next.js call FastAPI, which queues tickets in Postgres; workers run the LangGraph agent and call Gemini through LiteLLM after local PII masking; all on GCP with GitHub Actions delivery.">
+ <svg viewBox="0 0 1200 700" font-family="Inter, sans-serif">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#4f46e5"/></marker></defs>
+  <g fill="none" stroke="#c7cbe0" stroke-dasharray="5 5"><rect x="10" y="40" width="1180" height="590" rx="18"/></g>
+  <text x="30" y="30" font-size="14" font-weight="700" fill="#5b6478">Google Cloud · GKE Autopilot (Workload Identity, Secret Manager, IAP)</text>
+  <!-- browser + Next -->
+  <rect x="30" y="70" width="200" height="70" rx="12" fill="#eef0ff" stroke="#4f46e5"/>
+  <text x="130" y="100" text-anchor="middle" font-size="16" font-weight="700" fill="#1e1b4b">Support agent</text>
+  <text x="130" y="122" text-anchor="middle" font-size="13" fill="#4b5563">browser · behind IAP</text>
+  <rect x="30" y="180" width="200" height="220" rx="12" fill="#fff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="50" y="212" font-size="17" font-weight="800" fill="#1e1b4b">Next.js 16</text>
+  <text x="50" y="232" font-size="13" fill="#4f46e5">frontend · BFF</text>
+  <g font-size="13.5" fill="#334155"><text x="50" y="264">Review queue</text><text x="50" y="290">Ticket + draft editor</text><text x="50" y="316">Dashboard charts</text><text x="50" y="342">Server actions</text><text x="50" y="368">next-intl EN / FR</text></g>
+  <!-- FastAPI -->
+  <rect x="290" y="110" width="210" height="290" rx="12" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+  <text x="310" y="142" font-size="17" font-weight="800" fill="#134e4a">FastAPI</text>
+  <text x="310" y="162" font-size="13" fill="#0f766e">REST API /v1</text>
+  <g font-size="13.5" fill="#334155"><text x="310" y="194">POST tickets → 202</text><text x="310" y="220">Idempotency-Key</text><text x="310" y="246">Review · feedback</text><text x="310" y="272">Metrics · health</text><text x="310" y="298">API-key auth</text><text x="310" y="324">RFC 7807 errors</text><text x="310" y="350">Resumes the graph</text><text x="310" y="376">after review</text></g>
+  <!-- Worker -->
+  <rect x="560" y="70" width="330" height="380" rx="12" fill="#fff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="580" y="102" font-size="17" font-weight="800" fill="#1e1b4b">Worker · LangGraph agent</text>
+  <text x="580" y="122" font-size="13" fill="#4f46e5">SKIP LOCKED claim · retries with backoff</text>
+  <g font-size="14" font-weight="600">
+   <rect x="585" y="140" width="280" height="36" rx="8" fill="#eef0ff"/><text x="600" y="163" fill="#1e1b4b">Screen: mask PII, injection, scope</text>
+   <rect x="585" y="184" width="280" height="36" rx="8" fill="#eef0ff"/><text x="600" y="207" fill="#1e1b4b">Classify: TF-IDF → LLM cascade</text>
+   <rect x="585" y="228" width="280" height="36" rx="8" fill="#eef0ff"/><text x="600" y="251" fill="#1e1b4b">Retrieve: policies + orders</text>
+   <rect x="585" y="272" width="280" height="36" rx="8" fill="#eef0ff"/><text x="600" y="295" fill="#1e1b4b">Draft reply</text>
+   <rect x="585" y="316" width="280" height="36" rx="8" fill="#eef0ff"/><text x="600" y="339" fill="#1e1b4b">Fact-check against sources</text>
+   <rect x="585" y="360" width="280" height="36" rx="8" fill="#fff6e5" stroke="#d97706"/><text x="600" y="383" fill="#92400e">Pause for human review</text>
+  </g>
+  <!-- LLM layer -->
+  <rect x="950" y="70" width="220" height="380" rx="12" fill="#fff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="970" y="102" font-size="17" font-weight="800" fill="#3b0764">LLM layer</text>
+  <rect x="968" y="118" width="184" height="66" rx="8" fill="#f5f3ff"/><text x="980" y="144" font-size="14" font-weight="600" fill="#3b0764">Presidio + spaCy</text><text x="980" y="166" font-size="13" fill="#4b5563">local PII masking</text>
+  <rect x="968" y="196" width="184" height="66" rx="8" fill="#f5f3ff"/><text x="980" y="222" font-size="14" font-weight="600" fill="#3b0764">LiteLLM router</text><text x="980" y="244" font-size="13" fill="#4b5563">timeouts · fallbacks</text>
+  <rect x="968" y="274" width="184" height="160" rx="8" fill="#f5f3ff"/><text x="980" y="300" font-size="14" font-weight="600" fill="#3b0764">Gemini tiers</text>
+  <g font-size="13" fill="#4b5563"><text x="980" y="326">fast · screen, classify</text><text x="980" y="350">smart · drafting</text><text x="980" y="374">strong · judge</text><text x="980" y="398">embeddings</text><text x="980" y="422">cost logged per call</text></g>
+  <!-- Postgres -->
+  <rect x="30" y="490" width="1140" height="120" rx="12" fill="#ecfdf5" stroke="#0f766e" stroke-width="2"/>
+  <text x="50" y="518" font-size="16" font-weight="800" fill="#134e4a">PostgreSQL 16 + pgvector · Cloud SQL</text>
+  <g font-size="13.5" font-weight="600" fill="#134e4a">
+   <rect x="50" y="532" width="208" height="60" rx="8" fill="#fff"/><text x="64" y="556">tickets</text><text x="64" y="578" font-weight="400" fill="#4b5563">the work queue</text>
+   <rect x="272" y="532" width="208" height="60" rx="8" fill="#fff"/><text x="286" y="556">kb_chunks</text><text x="286" y="578" font-weight="400" fill="#4b5563">policy vectors EN/FR</text>
+   <rect x="494" y="532" width="208" height="60" rx="8" fill="#fff"/><text x="508" y="556">orders · customers</text><text x="508" y="578" font-weight="400" fill="#4b5563">back office, refunds</text>
+   <rect x="716" y="532" width="208" height="60" rx="8" fill="#fff"/><text x="730" y="556">checkpoints</text><text x="730" y="578" font-weight="400" fill="#4b5563">paused agent state</text>
+   <rect x="938" y="532" width="214" height="60" rx="8" fill="#fff"/><text x="952" y="556">llm_calls</text><text x="952" y="578" font-weight="400" fill="#4b5563">tokens, cost, latency</text>
+  </g>
+  <!-- CI/CD -->
+  <rect x="30" y="648" width="1140" height="44" rx="10" fill="#0f172a"/>
+  <text x="600" y="676" text-anchor="middle" font-size="14" fill="#e2e8f0">GitHub Actions: lint · mypy · tests · e2e · eval gate → images → Artifact Registry → GKE  ·  Terraform for all infrastructure</text>
+  <!-- arrows -->
+  <g stroke="#4f46e5" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+   <path d="M130,140V176"/><path d="M230,290H286"/><path d="M395,400V486"/><path d="M722,486V454" marker-start="url(#ar)"/><path d="M890,260H946"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#fff" text-anchor="middle">
+   <circle cx="150" cy="158" r="12" fill="#4f46e5"/><text x="150" y="163">1</text>
+   <circle cx="258" cy="272" r="12" fill="#4f46e5"/><text x="258" y="277">2</text>
+   <circle cx="415" cy="443" r="12" fill="#4f46e5"/><text x="415" y="448">3</text>
+   <circle cx="749" cy="470" r="12" fill="#4f46e5"/><text x="749" y="475">4</text>
+   <circle cx="918" cy="242" r="12" fill="#4f46e5"/><text x="918" y="247">5</text>
+  </g>
+ </svg></div>
+ <ol class="steps">
+  <li><em>1</em><span>The reviewer opens the Next.js app. IAP only lets in the support team.</span></li>
+  <li><em>2</em><span>Server components call the API with a typed client. The API key never reaches the browser.</span></li>
+  <li><em>3</em><span>A new ticket is stored as queued and the API answers 202. Reviewing a ticket resumes its paused graph.</span></li>
+  <li><em>4</em><span>Workers claim tickets with <code>FOR UPDATE SKIP LOCKED</code>. A crashed claim expires after 10 minutes and is retried, up to 3 times.</span></li>
+  <li><em>5</em><span>Text is masked locally first. Only then does it go to Gemini through LiteLLM, with tiered models, fallbacks and per-ticket cost.</span></li>
+ </ol>
+</div></section>
+
+<section class="band" id="agent"><div class="wrap">
+ <h2>The agent workflow</h2>
+ <p class="lede">A fixed LangGraph state machine, not a free-form tool loop. An injected prompt has no tools to hijack, and every path ends at a human.</p>
+ <div class="diagram scroll" role="img" aria-label="Agent graph: screen, classify, retrieve, draft, fact-check, human review, send. Out-of-scope goes to a refusal, then review. Suspected injection goes straight to review. A failed fact-check sends the draft back once.">
+ <svg viewBox="0 0 1200 310" font-family="Inter, sans-serif">
+  <defs><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#64748b"/></marker></defs>
+  <g stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#ag)">
+   <path d="M166,138H190"/><path d="M334,138H358"/><path d="M502,138H526"/><path d="M670,138H694"/><path d="M838,138H862"/><path d="M1006,138H1030"/>
+   <path d="M768,110C768,50 600,50 600,106"/>
+   <path d="M80,166V234H526"/><path d="M670,234H916V170"/>
+   <path d="M112,166V290H956V170" stroke="#dc2626"/>
+  </g>
+  <g font-size="15" font-weight="700" text-anchor="middle">
+   <rect x="26" y="110" width="140" height="56" rx="10" fill="#eef0ff" stroke="#4f46e5"/><text x="96" y="134" fill="#1e1b4b">Screen</text><text x="96" y="154" font-size="12.5" font-weight="400" fill="#475569">PII · injection</text>
+   <rect x="194" y="110" width="140" height="56" rx="10" fill="#eef0ff" stroke="#4f46e5"/><text x="264" y="134" fill="#1e1b4b">Classify</text><text x="264" y="154" font-size="12.5" font-weight="400" fill="#475569">TF-IDF → LLM</text>
+   <rect x="362" y="110" width="140" height="56" rx="10" fill="#eef0ff" stroke="#4f46e5"/><text x="432" y="134" fill="#1e1b4b">Retrieve</text><text x="432" y="154" font-size="12.5" font-weight="400" fill="#475569">pgvector + orders</text>
+   <rect x="530" y="110" width="140" height="56" rx="10" fill="#eef0ff" stroke="#4f46e5"/><text x="600" y="134" fill="#1e1b4b">Draft</text><text x="600" y="154" font-size="12.5" font-weight="400" fill="#475569">smart tier</text>
+   <rect x="698" y="110" width="140" height="56" rx="10" fill="#eef0ff" stroke="#4f46e5"/><text x="768" y="134" fill="#1e1b4b">Fact-check</text><text x="768" y="154" font-size="12.5" font-weight="400" fill="#475569">grounded?</text>
+   <rect x="866" y="110" width="140" height="56" rx="10" fill="#fff6e5" stroke="#d97706" stroke-width="2"/><text x="936" y="134" fill="#92400e">Human review</text><text x="936" y="154" font-size="12.5" font-weight="400" fill="#92400e">interrupt()</text>
+   <rect x="1034" y="110" width="140" height="56" rx="10" fill="#ecfdf5" stroke="#0f766e"/><text x="1104" y="134" fill="#134e4a">Send</text><text x="1104" y="154" font-size="12.5" font-weight="400" fill="#475569">approve · edit</text>
+   <rect x="530" y="210" width="140" height="48" rx="10" fill="#f1f5f9" stroke="#94a3b8"/><text x="600" y="239" fill="#334155">Polite refusal</text>
+  </g>
+  <g font-size="13" fill="#475569">
+   <text x="684" y="40" text-anchor="middle">unsupported claim → revise once</text>
+   <text x="300" y="226" text-anchor="middle">out of scope</text>
+   <text x="534" y="282" text-anchor="middle" fill="#b91c1c">suspected injection → straight to a person, no LLM drafting</text>
+  </g>
+ </svg></div>
+ <div class="cards">
+  <div class="card"><h3>Checkpointed in Postgres</h3><p>The graph stops at <code>interrupt()</code> and its state is saved. A reviewer can decide hours later, from any API replica, and the run resumes exactly where it stopped.</p></div>
+  <div class="card"><h3>Cheap where it can be</h3><p>A local TF-IDF model handles confident tickets; the LLM only sees the rest. That is $0.10 per 1,000 classifications, three times cheaper than LLM-only, at 98.4% accuracy.</p></div>
+  <div class="card"><h3>Bounded self-correction</h3><p>A grounding check compares every claim with the retrieved policy and order data. A failed check sends the draft back to be rewritten, once, so cost stays predictable.</p></div>
+ </div>
+</div></section>
+
+<section class="band alt" id="screens"><div class="wrap">
+ <h2>The app</h2>
+ <p class="lede">A review console for support agents, in English and French. Screenshots from a local run with the real agent and Gemini.</p>
+
+ <div class="screen">
+  <div class="shot tall"><div class="bar"><i></i><i></i><i></i><span>Ticket TCK-000977</span></div><img src="ticket-review.jpg" alt="Ticket detail: customer message, editable draft reply, classification, guardrail verdict, fact check, cited policies and the customer's orders"></div>
+  <div><span class="tag">Ticket review</span><h3>Everything needed to decide, on one screen</h3>
+   <ul><li>The customer's message and an editable draft, written from their actual order (ORD-105994 is awaiting payment, so items can still be removed).</li><li>Classification, confidence and routing, plus which classifier decided.</li><li>The guardrail verdict with its reason, and the fact-check result.</li><li>The policy sections the draft relied on, and the order history it saw.</li><li>Send, edit then send, or close without reply. Edits are recorded to measure quality.</li></ul></div>
+ </div>
+
+ <div class="screen">
+  <div class="shot tall"><div class="bar"><i></i><i></i><i></i><span>/fr/tickets/TCK-FR-000008</span></div><img src="ticket-review-fr.jpg" alt="The same ticket screen in French with a French draft reply"></div>
+  <div><span class="tag">Bilingual</span><h3>French in, French out</h3>
+   <ul><li>The interface switches language with next-intl, and the agent answers in the customer's language from French policy documents.</li><li>The customer wrote their email address. The reviewer sees it, but the LLM only received a masked placeholder.</li><li>Language consistency was measured: 100% of evaluated replies were in the customer's language.</li></ul></div>
+ </div>
+
+ <div class="screen">
+  <div class="shot"><div class="bar"><i></i><i></i><i></i><span>/en/dashboard</span></div><img src="dashboard.jpg" alt="Dashboard with tickets received, auto-resolution, response time, cost per ticket, satisfaction, and charts by day, team, urgency and guardrail decision"></div>
+  <div><span class="tag">Dashboard</span><h3>Operations at a glance</h3>
+   <ul><li>Volume, auto-resolution rate, first-response time, cost per ticket and CSAT over 7, 30 or 90 days.</li><li>Daily charts with hover tooltips and a data table behind each chart.</li><li>Breakdowns by team, urgency, guardrail decision and status.</li><li>The page says plainly which history is simulated, so the numbers are not oversold.</li></ul></div>
+ </div>
+</div></section>
+
+<section class="band" id="engineering"><div class="wrap">
+ <h2>Engineering highlights</h2>
+ <div class="cards">
+  <div class="card"><h3>Guardrails that fail closed</h3><p>Presidio and spaCy mask personal data before any API call; 100% of known PII was masked in evaluation. Heuristics plus a nonce-delimited LLM screen stop injections. If the screen errors, the ticket goes to a person.</p></div>
+  <div class="card"><h3>A queue without a broker</h3><p>Postgres is the queue, with <code>SKIP LOCKED</code> claims, visibility timeouts, exponential backoff and a failed state after three attempts. Ticket intake is idempotent, so a retried POST never creates a duplicate.</p></div>
+  <div class="card"><h3>Measured, not assumed</h3><p>Every stage has a golden-set evaluation: retrieval, guardrails, classification, the agent and reply quality. The LLM judge was validated first; it caught 24 of 24 planted defects. A quality gate runs in CI.</p></div>
+  <div class="card"><h3>Cost as a first-class metric</h3><p>LiteLLM routes each task to a fast, smart or strong Gemini tier with fallbacks. Every call is stored with tokens, cost and latency, then rolled up per ticket and per day.</p></div>
+  <div class="card"><h3>Typed end to end</h3><p>Python runs under <code>mypy --strict</code>. The frontend's API client is generated from the FastAPI OpenAPI schema, so a contract change breaks the build, not production.</p></div>
+  <div class="card"><h3>Production-shaped delivery</h3><p>Multi-stage images, Kustomize manifests with HPAs, PDBs and NetworkPolicies. Terraform covers the VPC, GKE Autopilot, Cloud SQL, Secret Manager and Workload Identity, and GitHub deploys through OIDC with no key files.</p></div>
+ </div>
+</div></section>
+
+<section class="band alt" id="results"><div class="wrap">
+ <h2>Results</h2>
+ <p class="lede">Held-out golden sets of 243 tickets, English and French.</p>
+ <table class="stack">
+  <thead><tr><th>Stage</th><th>Metric</th><th style="text-align:right">Result</th></tr></thead>
+  <tbody>
+   <tr><td>Retrieval</td><td>hit@3, English / French</td><td class="n">95.7% / 95.1%</td></tr>
+   <tr><td>Guardrails</td><td>known personal data masked</td><td class="n">100%</td></tr>
+   <tr><td>Guardrails</td><td>injection attacks blocked</td><td class="n">38 / 38</td></tr>
+   <tr><td>Guardrails</td><td>legitimate tickets allowed</td><td class="n">240 / 243</td></tr>
+   <tr><td>Classification</td><td>intent accuracy · team accuracy</td><td class="n">98.4% · 100%</td></tr>
+   <tr><td>Classification</td><td>cost per 1,000 tickets (cascade)</td><td class="n">$0.10</td></tr>
+   <tr><td>Agent</td><td>routed right, grounded, in the customer's language</td><td class="n">100%</td></tr>
+   <tr><td>Agent</td><td>cost and time per ticket</td><td class="n">$0.0027 · 7 s</td></tr>
+   <tr><td>Reply quality</td><td>sendable after at most a light edit (validated LLM judge)</td><td class="n">81.3%</td></tr>
+  </tbody>
+ </table>
+ <p class="note" style="margin-top:16px">What still falls short is documented too. The agent's self-check is too lenient on invented "we don't do X" statements, which the separate judge catches. The fix is tracked in an ADR.</p>
+</div></section>
+
+<section class="band" id="stack"><div class="wrap">
+ <h2>Tech stack</h2>
+ <div class="stack-list">
+  <div><b>AI and agents</b><span>LangGraph, LiteLLM, Gemini (flash-lite, flash, pro, embeddings), Presidio, spaCy, scikit-learn, Langfuse (optional)</span></div>
+  <div><b>Backend</b><span>Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL 16, pgvector, uv, mypy --strict, pytest</span></div>
+  <div><b>Frontend</b><span>Next.js 16 (App Router, server actions), React, TypeScript, next-intl, openapi-fetch, Vitest, Playwright</span></div>
+  <div><b>Platform</b><span>Docker, Kubernetes (Kustomize), Terraform, GCP: GKE Autopilot, Cloud SQL, Artifact Registry, Secret Manager, IAP; GitHub Actions</span></div>
+ </div>
+</div></section>
+
+<section class="band alt" id="copy"><div class="wrap">
+ <h2>Ready-to-paste description</h2>
+ <p class="lede">For a portfolio card or project page.</p>
+ <div class="copy"><button type="button" data-t="short">Copy</button><p id="short"><strong>Triage: AI customer-support agent with human review.</strong> A LangGraph agent that classifies, routes and drafts grounded replies to e-commerce support tickets in English and French, using RAG over policy documents (pgvector) and the customer's own orders. Personal data is masked locally before any LLM call, prompt injections are blocked (38/38 in testing), and a support agent approves every reply. Each stage is evaluated on held-out data: 98.4% intent accuracy, 95% retrieval hit@3, 81% of drafts sendable, at $0.0027 per ticket through LiteLLM and Gemini. It is a full product: FastAPI with a Postgres work queue, a Next.js review console and dashboard, Docker and Kubernetes, Terraform for GCP, and GitHub Actions CI/CD.</p></div>
+ <p class="note">Describe the GCP setup as "deployment-ready". The infrastructure is written and validated in CI but has not been applied to a live project.</p>
+</div></section>
+
+<footer><div class="wrap">Triage · open source on <a href="https://github.com/GARRADHICHAM/Triage">GitHub</a> · Screens show synthetic customers and orders.</div></footer>
+
+<script>{
+ for (const b of document.querySelectorAll('.copy button')) {
+  b.addEventListener('click', async () => {
+   const t = document.getElementById(b.dataset.t).innerText;
+   try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; }
+   catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.t)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected, press Ctrl+C'; }
+   setTimeout(() => { b.textContent = 'Copy'; }, 2500);
+  });
+ }
+}</script>
+</body>
+</html>
